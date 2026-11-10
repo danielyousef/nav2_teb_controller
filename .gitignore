@@ -83,3 +83,12 @@ docs/xml/
 
 # AI
 .aider*
+
+# Temporary docs / scratch markdown
+tmp_docs/
+
+# opencode scratch/plans
+.opencode/
+
+# Benchmark scratch (add to repo once setup is stable)
+test/benchmark/
