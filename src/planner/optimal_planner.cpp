@@ -231,6 +231,11 @@ bool DiscreteTEBPlanner::runPhase(int no_inner_iterations, int no_outer_iteratio
   double adapt_factor = params_.FollowPath.weights.weight_adapt_factor;
   const double early_exit_delta = params_.FollowPath.optimizer.early_exit_min_delta;
 
+  // C7 / D9: the obstacle weight ramp restarts in every phase (previously the multiplier was
+  // carried over and only read at graph build time, so later phases started pre-escalated
+  // while the ramp never reached the edges of the running phase).
+  weight_multiplier_ = 1.0;
+
   if (auto_resize) {
     PROFILE_BLOCK(std::string("auto_resize_") + phaseSuffix(phase));
     autoResize(teb_, dt_ref, dt_hyst, min_seg_length, max_seg_length, max_angle_diff, min_samples,
@@ -269,8 +274,10 @@ bool DiscreteTEBPlanner::runPhase(int no_inner_iterations, int no_outer_iteratio
       if (optimized_)
         break;
 
-      if (i < no_outer_iterations - 1)
+      if (i < no_outer_iterations - 1) {
         weight_multiplier_ *= adapt_factor;
+        updateObstacleEdgeWeights();  // C7: apply the ramp to the edges of this phase
+      }
     }
 #ifdef BENCHMARK_TESTING
     // Outer iterations actually executed per phase (early exit vs full budget)
@@ -419,6 +426,7 @@ void DiscreteTEBPlanner::clearGraph() {
       v->edges().clear();
     pose_vertices_.clear();
     timediff_vertices_.clear();
+    obstacle_edges_.clear();
 
     // Return the per-phase edges to the pool. HyperGraph::clear() would `delete`
     // every edge it still owns (each edge dtor deletes its robust kernel too), so
@@ -975,6 +983,7 @@ void DiscreteTEBPlanner::addEdgesESDFObstacles() {
   for (const auto &c : footprint_.circles())
     circum_radius = std::max(circum_radius, c.offset.norm() + c.radius);
   double cutoff = circum_radius + min_dist + cutoff_buffer;
+  const double cull_margin = std::max(0.0, params_.FollowPath.trajectory.max_seg_length);
 
   const int n_circles = static_cast<int>(footprint_.circles().size());
   const int dim = n_circles + 1;
@@ -1002,9 +1011,10 @@ void DiscreteTEBPlanner::addEdgesESDFObstacles() {
     if ((total_arc - arc < s_excl) && !final_goal_)
       break;  // tail: not enough track left to bend around obstacles
 
-    // Skip far obstacles
+    // Skip far obstacles. C7: culling is decided once per phase, so keep a margin of one
+    // segment length - a pose that moves towards an obstacle during the phase still has its edge.
     const double dist = esdf_->queryDistance(pos.x(), pos.y());
-    if (dist > cutoff)
+    if (dist > cutoff + cull_margin)
       continue;
 
     auto *e = acquireEdge<EdgeESDFObstacle>();
@@ -1019,6 +1029,18 @@ void DiscreteTEBPlanner::addEdgesESDFObstacles() {
     // deleting dtor -> operator delete). Each pooled edge carries its own kernel
     // (created in the constructor), so pooled edges never share kernels.
     optimizer_->addEdge(e);
+    obstacle_edges_.push_back(e);
+  }
+}
+
+void DiscreteTEBPlanner::updateObstacleEdgeWeights() {
+  const double w = params_.FollowPath.weights.weight_obstacle * weight_multiplier_;
+  for (auto *e : obstacle_edges_) {
+    auto info = e->information();
+    // rows 0..n_circles-1: obstacle (scaled); last row: inflation (not ramped)
+    for (int r = 0; r + 1 < static_cast<int>(info.rows()); ++r)
+      info(r, r) = w;
+    e->setInformation(info);
   }
 }
 

@@ -118,13 +118,14 @@ teb_controller:
         default_value: 5.0
         description: >
           Maximum lookahead distance [m] of the global plan that is transformed into the robot frame.
-          Consumed by: transformAndTrimPlan.
+          Consumed by: PathHandler::prepareLocalPlan.
       global_plan_prune_distance:
         type: double
         default_value: 0.5
         description: >
-          Poses of the global plan farther behind the robot than this distance [m] are pruned.
-          Consumed by: pruneGlobalPlan.
+          Sizes the forward search window for the robot's progress along the global plan
+          (window = 2 * this + 1 m of arc length; progress is monotonic, so out-and-back paths stay on
+          the current leg). Consumed by: PathHandler::prepareLocalPlan.
       control_min_look_ahead_time:
         type: double
         default_value: 0.0
@@ -467,8 +468,9 @@ teb_controller:
         type: double
         default_value: 1.0
         description: >
-          Factor that ramps up the obstacle weights over the outer iterations (weight multiplier).
-          Consumed by: DiscreteTEBPlanner::optimizeTEB.
+          Factor that ramps up the obstacle weights after every outer iteration of an optimization
+          phase (applied in place to the phase's obstacle edges; restarts at 1 in every phase).
+          Consumed by: DiscreteTEBPlanner::runPhase.
 
       weight_time_optimal:
         type: double

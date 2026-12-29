@@ -133,6 +133,8 @@ protected:
   void AddEdgesKinematicsCarlike();
   void AddEdgesObstacles();
   void addEdgesESDFObstacles();
+  // Re-apply weight_obstacle * weight_multiplier_ to the obstacle edges of the current phase.
+  void updateObstacleEdgeWeights();
   void AddEdgesPreferRotDir();
 
   // Add edges generic
@@ -209,7 +211,9 @@ protected:
   bool initialized_ = false;
   bool optimized_ = false;
   double cost_ = 0.0;
-  double weight_multiplier_ = 0.0;
+  double weight_multiplier_ = 1.0;
+  // ESDF obstacle edges of the graph currently built (owned by the optimizer / edge pool).
+  std::vector<EdgeESDFObstacle *> obstacle_edges_;
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 };

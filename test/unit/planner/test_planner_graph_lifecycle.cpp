@@ -13,13 +13,13 @@
 //   - pooled vertices still owned by the optimizer when SparseOptimizer::clear()
 //     is called (HyperGraph::clear deletes every owned vertex -> use-after-free)
 
+#include <g2o/core/robust_kernel_impl.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
-
 #include <geometry_msgs/msg/twist.hpp>
-#include <g2o/core/robust_kernel_impl.h>
 #include <nav2_costmap_2d/costmap_2d.hpp>
 #include <nav_msgs/msg/path.hpp>
 
@@ -247,4 +247,55 @@ TEST(PlannerGraphLifecycle, AckermannMultiTick) {
 }
 
 }  // namespace
+// Review C7: the obstacle weight ramp (weight_adapt_factor per outer iteration) was only read
+// at graph build time, so inside a phase it never reached the edges. Single phase, 4 outer
+// iterations: a larger adapt factor must now push the band further from the obstacle.
+namespace {
+double minClearance(double adapt_factor) {
+  teb_controller::Params params = makeParams();
+  params.FollowPath.optimizer.stepwise_optimization = false;
+  params.FollowPath.optimizer.no_inner_iterations = 2;
+  params.FollowPath.optimizer.no_outer_iterations = 4;
+  params.FollowPath.optimizer.early_exit_min_delta = 0.0;  // run every outer iteration
+  params.FollowPath.weights.weight_obstacle = 5.0;
+  params.FollowPath.weights.weight_inflation = 0.0;
+  params.FollowPath.weights.weight_adapt_factor = adapt_factor;
+  params.FollowPath.obstacles.min_obstacle_dist = 0.5;
+  Footprint footprint(false, "circles", "[ [0.0, 0.0, 0.15] ]");
+  DiscreteTEBPlanner planner(params, footprint, nullptr);
+
+  nav2_costmap_2d::Costmap2D costmap(200, 200, 0.05, -5.0, -5.0);
+  const int cx = static_cast<int>((3.0 + 5.0) / 0.05);
+  const int cy = static_cast<int>((-0.4 + 5.0) / 0.05);  // obstacle 0.4 m beside the path
+  for (int dy = -2; dy <= 2; ++dy)
+    for (int dx = -2; dx <= 2; ++dx)
+      costmap.setCost(static_cast<unsigned int>(cx + dx), static_cast<unsigned int>(cy + dy),
+                      nav2_costmap_2d::LETHAL_OBSTACLE);
+  ObstacleMap2D esdf;
+  esdf.update(costmap);
+  planner.setObstacleMap(&esdf);
+
+  nav_msgs::msg::Path path;
+  path.header.frame_id = "map";
+  for (int i = 0; i <= 30; ++i) {
+    geometry_msgs::msg::PoseStamped ps;
+    ps.pose.position.x = 0.2 * i;
+    ps.pose.orientation.w = 1.0;
+    path.poses.push_back(ps);
+  }
+  EXPECT_TRUE(planner.plan(path, geometry_msgs::msg::Twist{}));
+  double clearance = 1e9;
+  const auto &teb = planner.getTEB();
+  for (std::size_t i = 1; i + 1 < teb.sizePoses(); ++i)
+    clearance = std::min(clearance, esdf.queryDistance(teb.pose(i).x(), teb.pose(i).y()));
+  return clearance;
+}
+}  // namespace
+
+TEST(PlannerGraphLifecycle, ObstacleWeightRampReachesEdgesWithinPhase) {
+  const double flat = minClearance(1.0);
+  const double ramped = minClearance(10.0);
+  EXPECT_GT(ramped, flat + 1e-3) << "flat=" << flat << " ramped=" << ramped;
+}
+
 }  // namespace nav2_teb_controller

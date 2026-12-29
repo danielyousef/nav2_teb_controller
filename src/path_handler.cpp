@@ -3,6 +3,7 @@
 #include <tf2/transform_datatypes.h>
 #include <tf2/utils.h>
 
+#include <algorithm>
 #include <cmath>
 #include <nav2_util/geometry_utils.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
@@ -49,10 +50,14 @@ bool PathHandler::prepareLocalPlan(const nav_msgs::msg::Path &global_plan,
     return false;
   }
 
-  nav_msgs::msg::Path pruned_plan = global_plan;
-  pruneGlobalPlan(plan_to_global, robot_pose, pruned_plan, prune_dist);
-  out_local_plan = transformAndTrimPlan(plan_to_global, pruned_plan, robot_pose, costmap,
-                                        global_frame, now, path_length, &out_goal_idx);
+  if (global_plan.poses.empty()) {
+    out_local_plan = nav_msgs::msg::Path{};
+    out_goal_idx = -1;
+    return false;
+  }
+
+  out_local_plan = trimFromProgress(plan_to_global, global_plan, robot_pose, costmap, global_frame,
+                                    now, prune_dist, path_length, &out_goal_idx);
   if (out_local_plan.poses.empty()) {
     return false;
   }
@@ -65,52 +70,70 @@ bool PathHandler::prepareLocalPlan(const nav_msgs::msg::Path &global_plan,
   return true;
 }
 
-bool PathHandler::pruneGlobalPlan(const tf2::Transform &plan_to_global,
-                                  const geometry_msgs::msg::PoseStamped &robot_pose,
-                                  nav_msgs::msg::Path &global_plan, double dist_behind_robot) {
-  if (global_plan.poses.empty()) {
-    return true;
-  }
-  // Robot pose (global frame) → plan frame by pure math (no TF lookup, no blocking)
-  const tf2::Vector3 robot_global(robot_pose.pose.position.x, robot_pose.pose.position.y, 0.0);
-  const tf2::Vector3 robot_plan = plan_to_global.inverse() * robot_global;
-  const double dist_thresh_sq = dist_behind_robot * dist_behind_robot;
-  auto it = global_plan.poses.begin();
-  auto erase_end = it;
-  // Track the nearest plan pose as a fallback: if no pose lies within dist_behind_robot
-  // (robot slightly off-path), we still prune everything up to the closest pose so the
-  // resulting plan starts at the robot's projection. This restores the pre-refactor
-  // behavior (the old code mutated the plan member in place, so it stayed pruned).
-  double best_sq = 1e300;
-  while (it != global_plan.poses.end()) {
-    double dx = robot_plan.x() - it->pose.position.x;
-    double dy = robot_plan.y() - it->pose.position.y;
-    const double d2 = dx * dx + dy * dy;
-    if (d2 < dist_thresh_sq) {
-      erase_end = it;
-      break;
-    }
-    if (d2 < best_sq) {
-      best_sq = d2;
-      erase_end = it;
-    }
-    ++it;
-  }
-  if (erase_end != global_plan.poses.begin()) {
-    global_plan.poses.erase(global_plan.poses.begin(), erase_end);
-  }
-  return true;
+void PathHandler::reset() {
+  progress_idx_ = 0;
 }
 
-nav_msgs::msg::Path PathHandler::transformAndTrimPlan(
+std::size_t PathHandler::findProgress(const nav_msgs::msg::Path &global_plan,
+                                      const tf2::Vector3 &robot_plan, double prune_dist,
+                                      double *best_sq_dist) {
+  const auto &poses = global_plan.poses;
+  const std::size_t n = poses.size();
+  if (progress_idx_ >= n) {
+    progress_idx_ = 0;  // plan was replaced (shorter) without setPlan()
+  }
+  auto sq = [&](std::size_t k) {
+    const double dx = robot_plan.x() - poses[k].pose.position.x;
+    const double dy = robot_plan.y() - poses[k].pose.position.y;
+    return dx * dx + dy * dy;
+  };
+
+  // C4: progress along the plan is monotonic. Search the nearest pose only in a forward
+  // window (by arc length) from the last progress index, so an out-and-back / overlapping
+  // path can never jump to the other leg.
+  const double window = 2.0 * prune_dist + kProgressWindowMargin;
+  std::size_t nearest = progress_idx_;
+  double best = sq(nearest);
+  double arc = 0.0;
+  for (std::size_t k = progress_idx_ + 1; k < n; ++k) {
+    arc += std::hypot(poses[k].pose.position.x - poses[k - 1].pose.position.x,
+                      poses[k].pose.position.y - poses[k - 1].pose.position.y);
+    if (arc > window) {
+      break;
+    }
+    const double d = sq(k);
+    if (d < best) {
+      best = d;
+      nearest = k;
+    }
+  }
+
+  // Robot not near the window (first tick on a plan that does not start at the robot,
+  // recovery, manual push): search the rest of the plan, still forward-only.
+  const double fallback = std::max(prune_dist, kProgressFallbackDist);
+  if (best > fallback * fallback) {
+    for (std::size_t k = progress_idx_; k < n; ++k) {
+      const double d = sq(k);
+      if (d < best) {
+        best = d;
+        nearest = k;
+      }
+    }
+  }
+
+  progress_idx_ = nearest;
+  if (best_sq_dist) {
+    *best_sq_dist = best;
+  }
+  return nearest;
+}
+
+nav_msgs::msg::Path PathHandler::trimFromProgress(
     const tf2::Transform &plan_to_global, const nav_msgs::msg::Path &global_plan,
     const geometry_msgs::msg::PoseStamped &global_pose, const nav2_costmap_2d::Costmap2D &costmap,
-    const std::string &global_frame, const rclcpp::Time &now, double max_plan_length,
-    int *current_goal_idx) {
+    const std::string &global_frame, const rclcpp::Time &now, double prune_dist,
+    double max_plan_length, int *current_goal_idx) {
   nav_msgs::msg::Path transformed_path;
-  if (global_plan.poses.empty()) {
-    return transformed_path;
-  }
 
   // Robot pose (global frame) → plan frame by pure math (no TF lookup, no blocking)
   const tf2::Vector3 robot_global(global_pose.pose.position.x, global_pose.pose.position.y, 0.0);
@@ -122,28 +145,8 @@ nav_msgs::msg::Path PathHandler::transformAndTrimPlan(
       0.85;
   const double sq_dist_threshold = dist_threshold * dist_threshold;
 
-  int i = 0;
-  double sq_dist = 1e10;
-  bool robot_reached = false;
-  for (int j = 0; j < static_cast<int>(global_plan.poses.size()); ++j) {
-    double dx = robot_plan.x() - global_plan.poses[j].pose.position.x;
-    double dy = robot_plan.y() - global_plan.poses[j].pose.position.y;
-    double new_sq_dist = dx * dx + dy * dy;
-    // NOTE: do NOT break on the first pose beyond dist_threshold. The plan is ordered
-    // start->goal, but the robot may be anywhere along it (e.g. in the middle), so the
-    // first pose can be far while the true nearest pose is much later. Scan the whole
-    // plan and keep the global minimum instead.
-    if (robot_reached && new_sq_dist > sq_dist) {
-      break;
-    }
-    if (new_sq_dist < sq_dist) {
-      sq_dist = new_sq_dist;
-      i = j;
-      if (sq_dist < 0.05) {
-        robot_reached = true;
-      }
-    }
-  }
+  double sq_dist = 0.0;
+  int i = static_cast<int>(findProgress(global_plan, robot_plan, prune_dist, &sq_dist));
 
   // tf2::Transform → stamped message once; doTransform below is pure math.
   geometry_msgs::msg::TransformStamped plan_to_global_msg;
@@ -160,6 +163,7 @@ nav_msgs::msg::Path PathHandler::transformAndTrimPlan(
 
   geometry_msgs::msg::PoseStamped newer_pose;
   double plan_length = 0.0;
+  const int start = i;
   while (i < static_cast<int>(global_plan.poses.size()) && sq_dist <= sq_dist_threshold &&
          (max_plan_length <= 0.0 || plan_length <= max_plan_length)) {
     tf2::doTransform(global_plan.poses[i], newer_pose, plan_to_global_msg);
@@ -167,17 +171,19 @@ nav_msgs::msg::Path PathHandler::transformAndTrimPlan(
     double dx = robot_plan.x() - global_plan.poses[i].pose.position.x;
     double dy = robot_plan.y() - global_plan.poses[i].pose.position.y;
     sq_dist = dx * dx + dy * dy;
-    if (i > 0 && max_plan_length > 0.0)
+    if (i > start && max_plan_length > 0.0)
       plan_length += nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i - 1].pose,
                                                                    global_plan.poses[i].pose);
     ++i;
   }
 
+  // Robot too far from the plan (C17, inherited from upstream TEB): plan = [robot, final goal].
   const bool empty_branch = transformed_path.poses.empty();
   if (empty_branch) {
     tf2::doTransform(global_plan.poses.back(), newer_pose, plan_to_global_msg);
     transformed_path.poses.push_back(newer_pose);
   }
+  // C4: index into the *unmodified* global plan, so `goal_idx == size - 1` detects the final goal.
   if (current_goal_idx) {
     *current_goal_idx = empty_branch ? int(global_plan.poses.size()) - 1 : i - 1;
   }

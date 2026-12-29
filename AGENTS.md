@@ -103,8 +103,8 @@ authoritative functional tests.
 
 ```
 Global Plan (nav_msgs/Path, from Nav2 planner)
-  → pruneGlobalPlan (erase poses behind robot)
-  → transformAndTrimPlan (lookahead window, length max_global_plan_lookahead_dist)
+  → PathHandler: monotonic progress along the global plan (forward search window)
+  → lookahead window from the progress pose (length max_global_plan_lookahead_dist)
   → overwrite front pose with actual robot pose
   → updateObstacleContainer (costmap_converter obstacle polygons)   [optional]
   → ESDF.update(*costmap) at costmap_converter_rate                 [throttled]

@@ -13,8 +13,9 @@ project-state details live.
 - Parameter library via `generate_parameter_library` (schema =
   `config/teb_controller_parameters.yaml`; doc/parameters.md auto-generated via `make docs`)
 - TEBVisualizer: 7 RViz topics (local plan, lookahead, poses, obstacles, curvature radii, footprint)
-- `PathHandler` (step 2 of `computeVelocityCommands`: TF lookup + `pruneGlobalPlan` + `transformAndTrimPlan` +
-  overwrite of the start pose with the robot pose). Holds a `Costmap2D` ref + global frame (unit-testable).
+- `PathHandler` (step 2 of `computeVelocityCommands`: TF lookup + monotonic plan progress (`findProgress`) +
+  `trimFromProgress` + overwrite of the start pose with the robot pose). `goal_idx` indexes the unmodified
+  global plan; no per-tick plan copy. Costmap and global frame are passed per call (unit-testable).
 - `BandController` abstraction (step 6): abstract base `BandController` (NVI, applies common velocity/steering
   `applySaturation` after the implementation-specific `computeRawCommand`), selected inline in
   `TEBController::configure` via a small `if` on `path_tracker.type`. `FeedForwardController` (reads the planned
@@ -45,7 +46,7 @@ project-state details live.
 - initFromPath, autoResize, updateAndPrune, checkFeasibility, computeCurvature
 - `BandController` module: extractVelocity, getVelocityCommand, saturateVelocity, saturateSteeringAngle,
   convertAckermannToTwist, convertTwistToAckermann (moved out of teb_utils)
-- `PathHandler`: pruneGlobalPlan, transformAndTrimPlan (moved out of teb_utils)
+- `PathHandler`: findProgress, trimFromProgress (replaced pruneGlobalPlan / transformAndTrimPlan)
 - Velocity saturation (Twist, proportional option), Ackermann↔Twist conversions,
   steering-angle rate saturation, computeCurvature
 
@@ -69,7 +70,7 @@ project-state details live.
   `outer_iters_{obstacles,kinodynamics,full}` (early-exit vs full iteration budget).
 
 ### Plan Pruning / Trimming (performance)
-- `pruneGlobalPlan` + `transformAndTrimPlan` now take a precomputed `tf2::Transform` (plan frame →
+- The plan progress / trim functions take a precomputed `tf2::Transform` (plan frame →
   global frame, latest known, `tf2::TimePointZero`) instead of doing their own blocking TF lookups.
   The old stamped-time `lookupTransform(..., timeout=0.5 s)` blocked up to the timeout whenever the
   exact plan-stamp transform was not cached — the source of single-tick ~10 ms `prune_trim` spikes

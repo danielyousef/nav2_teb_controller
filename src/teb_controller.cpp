@@ -121,6 +121,7 @@ void TEBController::cleanup() {
 void TEBController::setPlan(const nav_msgs::msg::Path &path) {
   global_plan_ = path;
   planner_->clear();
+  path_handler_->reset();
   RCLCPP_INFO(logger_, "New global plan received (%zu poses)", path.poses.size());
   RCLCPP_INFO(logger_, "Force re-init.");
 }

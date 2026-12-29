@@ -158,8 +158,8 @@ teb_controller:
 | `FollowPath.trajectory.overwrite_plan_orientation` | `bool` | `false` |  | Set the initial pose orientations from the direction of the path segments, overwriting the orientations given in the global plan. | initFromPath. |
 | `FollowPath.trajectory.allow_init_backward` | `bool` | `true` |  | Allow the band to be initialized with backward motion (reversed pose sequence at the start). | initFromPath. |
 | `FollowPath.trajectory.control_look_ahead_poses` | `int` | `1` |  | Number of band segments used as lookahead for the velocity extraction. | getVelocityCommand. |
-| `FollowPath.trajectory.max_global_plan_lookahead_dist` | `double` | `5.0` |  | Maximum lookahead distance [m] of the global plan that is transformed into the robot frame. | transformAndTrimPlan. |
-| `FollowPath.trajectory.global_plan_prune_distance` | `double` | `0.5` |  | Poses of the global plan farther behind the robot than this distance [m] are pruned. | pruneGlobalPlan. |
+| `FollowPath.trajectory.max_global_plan_lookahead_dist` | `double` | `5.0` |  | Maximum lookahead distance [m] of the global plan that is transformed into the robot frame. | PathHandler::prepareLocalPlan. |
+| `FollowPath.trajectory.global_plan_prune_distance` | `double` | `0.5` |  | Sizes the forward search window for the robot's progress along the global plan (window = 2 * this + 1 m of arc length; progress is monotonic, so out-and-back paths stay on the current leg). | PathHandler::prepareLocalPlan. |
 | `FollowPath.trajectory.control_min_look_ahead_time` | `double` | `0.0` |  | Minimum lookahead time [s] for the velocity extraction. | getVelocityCommand. |
 | `FollowPath.trajectory.min_prune_distance` | `double` | `0.0` |  | Minimum distance [m] the band start pose may lag behind the robot pose before the first pose is dropped. | updateAndPrune. |
 
@@ -216,7 +216,7 @@ teb_controller:
 
 | Param | Type | Default | Constraints | Description | Consumed by |
 |---|---|---|---|---|---|
-| `FollowPath.weights.weight_adapt_factor` | `double` | `1.0` |  | Factor that ramps up the obstacle weights over the outer iterations (weight multiplier). | DiscreteTEBPlanner::optimizeTEB. |
+| `FollowPath.weights.weight_adapt_factor` | `double` | `1.0` |  | Factor that ramps up the obstacle weights after every outer iteration of an optimization phase (applied in place to the phase's obstacle edges; restarts at 1 in every phase). | DiscreteTEBPlanner::runPhase. |
 | `FollowPath.weights.weight_time_optimal` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the time-optimality objective pushing the sum of time intervals ΣT_i towards 0, i.e. executing the band as fast as possible. | EdgeTimeOptimal. |
 | `FollowPath.weights.weight_shortest_path` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the path-length objective pulling the band towards the shortest connection of the poses. | EdgeShortestPath. |
 | `FollowPath.weights.weight_path_smoothness` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the geometric (time-independent) heading-smoothness objective. | EdgePathSmoothness. |

@@ -118,9 +118,11 @@ sequenceDiagram
 
 Details:
 
-1. **Pruning** — `PathHandler::pruneGlobalPlan` erases global-plan poses closer than `global_plan_prune_distance`
-   to the robot (in the plan frame).
-2. **Transform & trim** — `PathHandler::transformAndTrimPlan` takes the global plan, transforms it into the costmap
+1. **Progress** — `PathHandler::findProgress` keeps a monotonic index into the *unmodified* global plan and
+   searches the nearest pose only in a forward window (2 · `global_plan_prune_distance` + 1 m of arc), with a
+   forward-only fallback when the robot is off the window. Out-and-back paths therefore stay on the current leg.
+   `PathHandler::reset()` (called from `setPlan`) restarts it.
+2. **Transform & trim** — `PathHandler::trimFromProgress` takes the global plan from the progress pose, transforms it into the costmap
    frame and clips it to a lookahead length (default `max_global_plan_lookahead_dist` = 5 m, but at most what was
    requested). The last included pose becomes `goal_idx`; if the trimmed window reaches the very end of the global
    plan the goal is treated as the final global goal (or `fix_goal` forces it).
@@ -182,8 +184,10 @@ Phase logic (`optimizeTEB` / `runPhase`) in more detail:
 - **autoResize** happens *before* forming the graph of each phase: segments with `dt > dt_ref+dt_hyst` AND
   `len > max_seg_length`, or segments whose heading change exceeds `max_angle_diff`, are inserted; segments that
   are too short and have no significant angle are merged. Bounded by `min_samples`/`max_samples`.
-- After each optimization run the edge weights are ramped by `weight_adapt_factor` (unless the last outer
-  iteration), the classic *feasibility-first → target-function* TEB weighting.
+- After each outer iteration the obstacle weights are ramped by `weight_adapt_factor` (unless the last outer
+  iteration) and written into the phase's obstacle edges in place; the multiplier restarts at 1 in every phase.
+  Obstacle edges are culled once per phase with a margin of `max_seg_length`, so poses drifting towards an
+  obstacle keep their edge.
 - Optimization failures (chi-sq divergence, violation rate, path length explosion), empty optimizer batches, or
   a failed `row` result cause plan() to return `false`; the controller then emits a zero cmd_vel.
 
