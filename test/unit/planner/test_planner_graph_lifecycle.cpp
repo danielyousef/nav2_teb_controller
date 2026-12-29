@@ -298,4 +298,36 @@ TEST(PlannerGraphLifecycle, ObstacleWeightRampReachesEdgesWithinPhase) {
   EXPECT_GT(ramped, flat + 1e-3) << "flat=" << flat << " ramped=" << ramped;
 }
 
+// Review C16: optimizer.activate = false must keep the initialized band (documented "skip
+// optimization") instead of failing every plan.
+TEST(PlannerGraphLifecycle, OptimizerDisabledKeepsInitialBand) {
+  teb_controller::Params params = makeParams();
+  params.FollowPath.optimizer.activate = false;
+  Footprint footprint;
+  DiscreteTEBPlanner planner(params, footprint, nullptr);
+  const nav_msgs::msg::Path path = makePath(10, 0.3, 0.0);
+  ASSERT_TRUE(planner.plan(path, geometry_msgs::msg::Twist{}));
+  const auto &teb = planner.getTEB();
+  ASSERT_GE(teb.sizePoses(), 2u);
+  EXPECT_NEAR(teb.pose(0).x(), path.poses.front().pose.position.x, 1e-9);
+  EXPECT_NEAR(teb.backPose().x(), path.poses.back().pose.position.x, 1e-9);
+}
+
+// Review C15: the chi2 divergence check read the last batch-statistics slot, which g2o leaves
+// zero when LM stops before the iteration budget -> divergence never detected. With an
+// impossible chi2 limit and a large inner budget (LM stops early) plan() must now fail.
+TEST(PlannerGraphLifecycle, ChiSquaredDivergenceDetectedWhenLmStopsEarly) {
+  teb_controller::Params params = makeParams();
+  params.FollowPath.optimizer.divergence_detection_enable = true;
+  params.FollowPath.optimizer.divergence_detection_max_chi_squared = 1e-12;
+  params.FollowPath.optimizer.divergence_detection_max_chi_violation_rate = 1.0;
+  params.FollowPath.optimizer.divergence_detection_max_path_length_factor = 1e6;
+  params.FollowPath.optimizer.stepwise_optimization = false;
+  params.FollowPath.optimizer.no_inner_iterations = 50;
+  params.FollowPath.optimizer.no_outer_iterations = 1;
+  Footprint footprint;
+  DiscreteTEBPlanner planner(params, footprint, nullptr);
+  EXPECT_FALSE(planner.plan(makePath(20, 0.3, 0.0), geometry_msgs::msg::Twist{}));
+}
+
 }  // namespace nav2_teb_controller

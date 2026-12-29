@@ -168,8 +168,10 @@ void DiscreteTEBPlanner::clear() {
 
 bool DiscreteTEBPlanner::optimizeTEB(int no_inner_iterations, int no_outer_iterations,
                                      bool compute_cost_afterwards) {
+  // C16: optimization disabled -> keep the band as initialized / warm-started (documented
+  // behaviour) instead of failing every plan (zero twist, robot never moves).
   if (!params_.FollowPath.optimizer.activate)
-    return false;
+    return true;
 
   weight_multiplier_ = 1.0;
   optimized_ = false;
@@ -304,7 +306,8 @@ bool DiscreteTEBPlanner::buildGraph(OptimizationPhase phase) {
 
   bool divergence_detection = params_.FollowPath.optimizer.divergence_detection_enable;
   std::string robot_model = params_.FollowPath.robot.robot_model;
-  optimizer_->setComputeBatchStatistics(divergence_detection);
+  optimizer_->setComputeBatchStatistics(false);  // not read any more (C15)
+  (void)divergence_detection;
 
   AddTEBVertices();
 
@@ -401,8 +404,8 @@ bool DiscreteTEBPlanner::optimizeGraph(int no_inner_iterations, bool clear_after
   int iter = optimizer_->optimize(no_inner_iterations);
   computeCurrentCost();
 
-  // Optimization failed;
-  if (iter == 0) {
+  // Optimization failed (C15: g2o returns -1 on errors, e.g. no vertices / init failure).
+  if (iter <= 0) {
     RCLCPP_INFO(rclcpp::get_logger("optimal_planner"), "Optimization failed.");
     return false;
   }
@@ -480,16 +483,20 @@ bool DiscreteTEBPlanner::hasDiverged() {
 
   if (!enable)
     return false;
-  auto stats_vector = optimizer_->batchStatistics();
-  if (stats_vector.empty())  // No statistics yet
+  // C15: chi2 of the current graph state. The batch statistics are resized to the iteration
+  // budget and only filled for the iterations that ran, so back() read a zero slot whenever LM
+  // stopped early and the check never fired. Without a graph (after clearGraph) there are no
+  // active edges and chi2 is 0.
+  if (optimizer_->activeEdges().empty())
     return false;
-  const auto last_iter_stats = stats_vector.back();
+  optimizer_->computeActiveErrors();
+  const double chi2 = optimizer_->activeChi2();
 
   if (params_.FollowPath.optimizer.verbose) {
-    RCLCPP_INFO(rclcpp::get_logger("optimal_planner"), "Last chi2: %.3f", last_iter_stats.chi2);
+    RCLCPP_INFO(rclcpp::get_logger("optimal_planner"), "Current chi2: %.3f", chi2);
   }
 
-  if (!std::isfinite(last_iter_stats.chi2) || last_iter_stats.chi2 > max_chi2) {
+  if (!std::isfinite(chi2) || chi2 > max_chi2) {
     RCLCPP_INFO(rclcpp::get_logger("optimal_planner"),
                 "DiscreteTEBPlanner: Optimizer has diverged, max_chi_2.");
     return true;

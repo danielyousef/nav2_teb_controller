@@ -1,0 +1,7 @@
+scenario,reached,time_to_goal_s,final_xy_err_m,final_yaw_err_rad,max_cross_track_m,min_clearance_m,total_rotation_deg,omega_sign_flips,max_steer_rate,plan_failures,collision_stops,ticks
+straight_4m,1,4.40,0.0293,0.0000,0.000,n/a,0.0,0,0.000,0,0,88
+curve_r3,1,6.15,0.0243,0.0119,0.459,n/a,89.3,0,0.500,0,0,123
+long_horizon_9m,1,7.90,0.0267,0.0000,0.000,n/a,0.0,0,0.000,0,0,158
+docking_corridor,1,5.10,0.0279,0.0000,0.000,0.250,0.0,0,0.000,0,0,102
+turnaround_180,1,8.45,0.0282,0.0106,0.761,n/a,186.7,1,0.500,0,0,169
+turnaround_180_wheel025,1,10.15,0.0241,0.0052,0.613,n/a,188.0,1,0.250,0,0,203

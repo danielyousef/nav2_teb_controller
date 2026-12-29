@@ -52,6 +52,8 @@ project-state details live.
 
 ### Verification
 - One gtest suite per edge class (numeric-Jacobian checks via `test_jacobian_utils.hpp`) + `test_penalties`
+- Offline closed-loop scenarios (`test/integration/closed_loop/`, Phase 0): controller pipeline + 360° tricycle plant on
+  simulated time with an ESDF-independent clearance oracle; baseline in `test/integration/closed_loop/baselines/phase0.csv`
 - `make build` / `make format` / `make lint` / `make test` / `make docs` / `make docs-check`
 - Visualization throttled to ~30 Hz in the control loop (publishers are additionally subscriber-gated)
 - `include_shim/tl_expected/expected.hpp` shadows the deprecated parameter_traits header at build time
@@ -89,7 +91,8 @@ project-state details live.
   `legacy_obstacle_association` param unused)
 - **ESDF-aware autoResize**: nudge midpoint away from obstacles
 - **Recovery behaviors module** (`recovery.*` params unused)
-- **Integration tests** (`test/integration/` is empty; integration test suite planned)
+- **ROS integration tests** (work plan 08 tier 2, `launch_testing` with a real `controller_server`) — planned;
+  the offline closed-loop tier exists (`test/integration/closed_loop/`, see Verification)
 - **Kinematic constraint rework (PLAN ONLY)**: normalized dimensionless residuals + single
   `weight_kinematics` + limit-based edge gating (`limit > 0` instead of `weight == 0`), staged toward a
   violation-feedback weight ramp and an augmented-Lagrangian outer loop. Research-backed design agreed

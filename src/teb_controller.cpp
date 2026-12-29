@@ -46,6 +46,7 @@ void TEBController::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &pa
   tricycle_state_sub_ = node->create_subscription<ackermann_msgs::msg::AckermannDriveStamped>(
       "/tricycle_state", rclcpp::QoS(1).best_effort(),
       [this](const ackermann_msgs::msg::AckermannDriveStamped::SharedPtr msg) {
+        std::lock_guard<std::mutex> lock(ackermann_mutex_);  // C5: executor thread writes
         last_ackermann_cmd_ = *msg;
       });
 
@@ -202,6 +203,14 @@ geometry_msgs::msg::TwistStamped TEBController::computeVelocityCommands(
   // configureBackupModes(transformed_plan, goal_idx);
 
   // 3. Plan, wart start or reinit
+  // C5: one consistent snapshot of the steering feedback per tick (the subscription callback
+  // runs on another executor thread; angle and speed must come from the same message).
+  ackermann_msgs::msg::AckermannDriveStamped steering_feedback;
+  {
+    std::lock_guard<std::mutex> lock(ackermann_mutex_);
+    steering_feedback = last_ackermann_cmd_;
+  }
+
   bool success;
   {
     PROFILE_BLOCK("planner_plan");
@@ -214,7 +223,7 @@ geometry_msgs::msg::TwistStamped TEBController::computeVelocityCommands(
                  (int)params_.FollowPath.optimizer.fix_goal,
                  (int)(goal_idx == ((int)global_plan_.poses.size() - 1)));
     teb_planner_->setFixedGoal(final_goal);
-    teb_planner_->setFeedback(last_ackermann_cmd_.drive);
+    teb_planner_->setFeedback(steering_feedback.drive);
     success = planner_->plan(transformed_plan, velocity);
   }
   if (!success || planner_->hasDiverged()) {
@@ -257,8 +266,8 @@ geometry_msgs::msg::TwistStamped TEBController::computeVelocityCommands(
     const bool activate = params_.FollowPath.path_tracker.activate;
     if (activate && !stop_cmd) {
       const double dt = (clock_->now() - last_cmd_vel_.header.stamp).nanoseconds() / 1e9;
-      cmd_vel.twist = band_controller_->computeCommand(
-          teb, pose, velocity, last_ackermann_cmd_.drive.steering_angle, dt);
+      cmd_vel.twist = band_controller_->computeCommand(teb, pose, velocity,
+                                                       steering_feedback.drive.steering_angle, dt);
       // C6: never publish a non-finite command (NaN comparisons slip through saturateVelocity).
       const auto &t = cmd_vel.twist;
       if (!std::isfinite(t.linear.x) || !std::isfinite(t.linear.y) ||

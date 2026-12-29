@@ -4,6 +4,7 @@
 
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>
 #include <memory>
+#include <mutex>
 #include <pluginlib/class_loader.hpp>
 #include <string>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
@@ -94,7 +95,8 @@ protected:
 
   // Ackermann subscriber
   rclcpp::Subscription<ackermann_msgs::msg::AckermannDriveStamped>::SharedPtr tricycle_state_sub_;
-  ackermann_msgs::msg::AckermannDriveStamped last_ackermann_cmd_;
+  ackermann_msgs::msg::AckermannDriveStamped last_ackermann_cmd_;  // guarded by ackermann_mutex_
+  std::mutex ackermann_mutex_;
 
   // Last cmd
   geometry_msgs::msg::TwistStamped last_cmd_vel_;

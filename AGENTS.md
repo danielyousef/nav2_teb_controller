@@ -28,7 +28,7 @@ Key dependencies: `libg2o`, `Eigen3`, `pluginlib`, `costmap_converter`, `ackerma
 
 ```bash
 make build       # colcon build --packages-select nav2_teb_controller
-make test        # colcon test + test-result
+make test        # colcon test + test-result (incl. offline closed-loop scenarios, test/integration/closed_loop/)
 make format      # clang-format --dry-run --Werror (only src/*.cpp, *.hpp)
 make format-fix  # clang-format -i
 make lint        # run-clang-tidy

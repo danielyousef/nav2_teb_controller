@@ -223,3 +223,13 @@ target_include_directories(test_path_handler PRIVATE ${CMAKE_SOURCE_DIR}/include
 ament_target_dependencies(test_path_handler rclcpp nav2_costmap_2d tf2_ros)
 target_link_libraries(test_path_handler ${PROJECT_NAME} teb_controller_parameters)
 ament_target_dependencies(test_path_handler rclcpp nav2_costmap_2d tf2_ros)
+
+# ── test_closed_loop (Phase 0, offline closed-loop scenarios) ─────────────────
+ament_add_gtest(test_closed_loop
+  integration/closed_loop/test_closed_loop.cpp
+  TIMEOUT 600
+)
+target_include_directories(test_closed_loop PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/include_shim ${CMAKE_CURRENT_SOURCE_DIR}/integration/closed_loop)
+target_compile_definitions(test_closed_loop PRIVATE TEB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+ament_target_dependencies(test_closed_loop rclcpp tf2_ros nav2_costmap_2d)
+target_link_libraries(test_closed_loop ${PROJECT_NAME} teb_controller_parameters)
