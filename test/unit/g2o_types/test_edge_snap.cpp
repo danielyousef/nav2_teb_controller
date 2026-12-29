@@ -226,6 +226,57 @@ TEST(EdgeSnap, UnwrapAngle) {
   EXPECT_NEAR(EdgeSnap::unwrap_angle(6.0, 0.0), 6.0 - 2 * M_PI, 1e-9);
 }
 
+// E6: headings cross +/-pi. computeError() unwraps the angle chain while the
+// analytic Jacobian used raw pose headings. Linear snap is switched off
+// (snap_max_x large) so only the rotational row is exercised; the rotational
+// snap is active (|snap_rot| ~ 0.12 > snap_max_theta - eps).
+TEST(EdgeSnap, JacobianMatchesNumericAcrossPiWrap) {
+  auto params = makeParams();
+  params.FollowPath.robot.snap_max_x = 100.0;
+  params.FollowPath.robot.snap_max_theta = 0.05;
+  params.FollowPath.optimizer.penalty_epsilon = 0.02;
+
+  VertexPose *p0 = new VertexPose();
+  p0->setEstimate(PoseSE2(0, 0, 3.0));
+  VertexPose *p1 = new VertexPose();
+  p1->setEstimate(PoseSE2(1, 0, 3.2));
+  VertexPose *p2 = new VertexPose();
+  p2->setEstimate(PoseSE2(3, 0, -3.0));  // wraps across +pi
+  VertexPose *p3 = new VertexPose();
+  p3->setEstimate(PoseSE2(7, 0, -2.8));
+  VertexPose *p4 = new VertexPose();
+  p4->setEstimate(PoseSE2(20, 0, -2.6));
+  VertexTimeDiff *dt1 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt2 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt3 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt4 = new VertexTimeDiff(1.0);
+
+  EdgeSnap edge;
+  edge.setVertex(0, p0);
+  edge.setVertex(1, p1);
+  edge.setVertex(2, p2);
+  edge.setVertex(3, p3);
+  edge.setVertex(4, p4);
+  edge.setVertex(5, dt1);
+  edge.setVertex(6, dt2);
+  edge.setVertex(7, dt3);
+  edge.setVertex(8, dt4);
+  edge.setTebConfig(params);
+  edge.computeError();
+
+  expectAnalyticJacobianMatchesNumericMulti(edge);
+
+  delete p0;
+  delete p1;
+  delete p2;
+  delete p3;
+  delete p4;
+  delete dt1;
+  delete dt2;
+  delete dt3;
+  delete dt4;
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -270,6 +270,124 @@ TEST(EdgeJerkGoal, GoalJerkPenalized) {
   delete dt2;
 }
 
+// Analytic Jacobian vs finite differences, interior jerk edge.
+// Linear jerk and rotational jerk both active; headings stay well inside
+// (-pi/2, pi/2) so the direction sigmoid is smooth and does not flip.
+TEST(EdgeJerk, JacobianMatchesNumeric) {
+  auto params = makeParams();
+  params.FollowPath.robot.jerk_max_x = 0.2;
+  params.FollowPath.robot.jerk_max_theta = 0.2;
+
+  VertexPose *p1 = new VertexPose();
+  p1->setEstimate(PoseSE2(0, 0, 0.0));
+  VertexPose *p2 = new VertexPose();
+  p2->setEstimate(PoseSE2(1, 0, 0.1));
+  VertexPose *p3 = new VertexPose();
+  p3->setEstimate(PoseSE2(3, 0, 0.5));
+  VertexPose *p4 = new VertexPose();
+  p4->setEstimate(PoseSE2(7, 0, 0.6));
+  VertexTimeDiff *dt1 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt2 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt3 = new VertexTimeDiff(1.0);
+
+  EdgeJerk edge;
+  edge.setVertex(0, p1);
+  edge.setVertex(1, p2);
+  edge.setVertex(2, p3);
+  edge.setVertex(3, p4);
+  edge.setVertex(4, dt1);
+  edge.setVertex(5, dt2);
+  edge.setVertex(6, dt3);
+  edge.setTebConfig(params);
+  edge.computeError();
+
+  expectAnalyticJacobianMatchesNumericMulti(edge);
+
+  delete p1;
+  delete p2;
+  delete p3;
+  delete p4;
+  delete dt1;
+  delete dt2;
+  delete dt3;
+}
+
+// Analytic Jacobian vs finite differences, EdgeJerkStart (E3).
+TEST(EdgeJerkStart, JacobianMatchesNumeric) {
+  auto params = makeParams();
+  params.FollowPath.robot.jerk_max_x = 0.2;
+  params.FollowPath.robot.jerk_max_theta = 0.2;
+
+  VertexPose *p1 = new VertexPose();
+  p1->setEstimate(PoseSE2(0, 0, 0.0));
+  VertexPose *p2 = new VertexPose();
+  p2->setEstimate(PoseSE2(1, 0, 0.1));
+  VertexPose *p3 = new VertexPose();
+  p3->setEstimate(PoseSE2(5, 0, 0.5));
+  VertexTimeDiff *dt1 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt2 = new VertexTimeDiff(1.0);
+
+  geometry_msgs::msg::Twist vel_start;
+  vel_start.linear.x = 0.0;
+  vel_start.angular.z = 0.0;
+
+  EdgeJerkStart edge;
+  edge.setVertex(0, p1);
+  edge.setVertex(1, p2);
+  edge.setVertex(2, p3);
+  edge.setVertex(3, dt1);
+  edge.setVertex(4, dt2);
+  edge.setInitialVelocity(vel_start);
+  edge.setTebConfig(params);
+  edge.computeError();
+
+  expectAnalyticJacobianMatchesNumericMulti(edge);
+
+  delete p1;
+  delete p2;
+  delete p3;
+  delete dt1;
+  delete dt2;
+}
+
+// Analytic Jacobian vs finite differences, EdgeJerkGoal (E4).
+TEST(EdgeJerkGoal, JacobianMatchesNumeric) {
+  auto params = makeParams();
+  params.FollowPath.robot.jerk_max_x = 0.2;
+  params.FollowPath.robot.jerk_max_theta = 0.2;
+
+  VertexPose *p1 = new VertexPose();
+  p1->setEstimate(PoseSE2(0, 0, 0.0));
+  VertexPose *p2 = new VertexPose();
+  p2->setEstimate(PoseSE2(1, 0, 0.1));
+  VertexPose *p3 = new VertexPose();
+  p3->setEstimate(PoseSE2(5, 0, 0.5));
+  VertexTimeDiff *dt1 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt2 = new VertexTimeDiff(1.0);
+
+  geometry_msgs::msg::Twist vel_goal;
+  vel_goal.linear.x = 8.0;
+  vel_goal.angular.z = 2.0;
+
+  EdgeJerkGoal edge;
+  edge.setVertex(0, p1);
+  edge.setVertex(1, p2);
+  edge.setVertex(2, p3);
+  edge.setVertex(3, dt1);
+  edge.setVertex(4, dt2);
+  edge.setGoalVelocity(vel_goal);
+  edge.setTebConfig(params);
+  edge.computeError();
+
+  expectAnalyticJacobianMatchesNumericMulti(edge);
+
+  delete p1;
+  delete p2;
+  delete p3;
+  delete dt1;
+  delete dt2;
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

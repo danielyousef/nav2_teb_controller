@@ -55,7 +55,7 @@ teb_controller:
         a_max_x: 0.25
         a_max_y: 0.0
         footprint:
-          model: ''
+          model: circles
           points: ''
           use_local_costmap: true
         has_steering: true
@@ -68,7 +68,7 @@ teb_controller:
         snap_max_x: 0.0
         steering_rate_max: 0.5
         use_proportional_saturation: true
-        v_max_theta: 0.0
+        v_max_theta: 1.0
         v_max_x: 0.5
         v_max_x_backwards: 0.0
         v_max_y: 0.5
@@ -168,14 +168,14 @@ teb_controller:
 | Param | Type | Default | Constraints | Description | Consumed by |
 |---|---|---|---|---|---|
 | `FollowPath.robot.footprint.use_local_costmap` | `bool` | `true` |  | Use the costmap robot radius for the circular footprint instead of the polygon given in model/points. | TEBController::configure (Footprint). |
-| `FollowPath.robot.footprint.model` | `string` | `""` |  | Footprint model: 'polygon' or 'circle'. | TEBController::configure (Footprint). |
+| `FollowPath.robot.footprint.model` | `string` | `"circles"` |  | Footprint model: 'circles' or 'polygon'. | TEBController::configure (Footprint). |
 | `FollowPath.robot.footprint.points` | `string` | `""` |  | Footprint polygon points as 'x1,y1;x2,y2;...' (used when model='polygon'), converted to a circle set via scripts/footprint_polygon_to_circles.py. | TEBController::configure (Footprint). |
 | `FollowPath.robot.robot_model` | `string` | `"diff_drive"` | (read-only)<br>one of the specified values: ['diff_drive', 'ackermann'] | Robot kinematic model: 'diff_drive' or 'ackermann' (car-like/bicycle driving). Selects the kinematics edge and Ackermann-specific edges. | DiscreteTEBPlanner::buildGraph. |
 | `FollowPath.robot.wheelbase` | `double` | `1.055` | parameter must be within bounds [0.1, 10.0] | Wheelbase L [m] for the ackermann (car-like) model: steering-rate/steering-angle edges and the steering-angle saturation. | EdgeSteeringRate*, EdgeStartSteeringAngle, saturateSteeringAngle. |
 | `FollowPath.robot.v_max_x` | `double` | `0.5` | parameter must be within bounds [0.0, 10.0] | Maximum forward linear velocity [m/s]. | EdgeVelocity*/EdgeVelocityHolonomic and saturateVelocity (also speed-limit scaled). |
 | `FollowPath.robot.v_max_x_backwards` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum backward (reverse) linear velocity [m/s]; 0 disables reverse motion. | EdgeVelocity* (forward-drive) and saturateVelocity. |
 | `FollowPath.robot.v_max_y` | `double` | `0.5` | parameter must be within bounds [0.0, 10.0] | Maximum lateral linear velocity [m/s]. Values > 0 switch the planner into holonomic mode (3-DOF velocity/acceleration edges). | buildGraph (holonomic switch), EdgeVelocityHolonomic, EdgeAccelerationHolonomic*, saturateVelocity. |
-| `FollowPath.robot.v_max_theta` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum angular velocity [rad/s]. | EdgeVelocity* and saturateVelocity. |
+| `FollowPath.robot.v_max_theta` | `double` | `1.0` | parameter must be within bounds [0.0, 10.0] | Maximum angular velocity [rad/s]. Must be > 0 for the robot to rotate; 0 pins omega to zero. | EdgeVelocity* and saturateVelocity. |
 | `FollowPath.robot.a_max_x` | `double` | `0.25` | parameter must be within bounds [0.0, 10.0] | Maximum linear acceleration [m/s²]. | EdgeAcceleration{Start,Goal}. |
 | `FollowPath.robot.a_max_y` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum lateral acceleration [m/s²] (holonomic mode only). | EdgeAccelerationHolonomic{Start,Goal}. |
 | `FollowPath.robot.a_max_theta` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum angular acceleration [rad/s²]. | EdgeAcceleration{Start,Goal}. |

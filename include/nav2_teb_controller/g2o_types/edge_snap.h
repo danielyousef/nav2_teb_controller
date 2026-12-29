@@ -219,13 +219,18 @@ public:
         ds_dv[3] * (-vel_sig[3] / dt[3])};
 
     // --- rotational chain (identical structure on omega) ---
-    // omega_i = (theta[i+1] - theta[i]) / dt[i] with unwrapped angles; the
-    // unwrap has derivative 1 w.r.t. the corresponding pose angle.
-    const double omega[4] = {
-      (theta_pose[1] - theta_pose[0]) / dt[0],
-      (theta_pose[2] - theta_pose[1]) / dt[1],
-      (theta_pose[3] - theta_pose[2]) / dt[2],
-      (theta_pose[4] - theta_pose[3]) / dt[3]};
+    // omega_i = (theta[i+1] - theta[i]) / dt[i] with unwrapped angles (same
+    // chain as computeError); the unwrap has derivative 1 w.r.t. the
+    // corresponding pose angle, so the d omega/d theta pattern is unchanged.
+    double theta_unwrapped[5];
+    theta_unwrapped[0] = theta_pose[0];
+    for (int i = 1; i < 5; ++i) {
+      theta_unwrapped[i] = unwrap_angle(theta_pose[i], theta_unwrapped[i - 1]);
+    }
+    const double omega[4] = {(theta_unwrapped[1] - theta_unwrapped[0]) / dt[0],
+                             (theta_unwrapped[2] - theta_unwrapped[1]) / dt[1],
+                             (theta_unwrapped[3] - theta_unwrapped[2]) / dt[2],
+                             (theta_unwrapped[4] - theta_unwrapped[3]) / dt[3]};
     const double acc_rot[3] = {2.0 * (omega[1] - omega[0]) / T12,
                                2.0 * (omega[2] - omega[1]) / T23,
                                2.0 * (omega[3] - omega[2]) / T34};

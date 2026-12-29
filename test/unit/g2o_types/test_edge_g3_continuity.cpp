@@ -153,23 +153,60 @@ TEST(EdgeG3Continuity, HighSteeringRatePenalized) {
 }
 
 TEST(EdgeG3Continuity, UnwrapSteeringAngle) {
-  // Quirk: normalize(phi + pi - ref) and normalize(phi - pi - ref) are the same
-  // residue mod 2pi, so d1 == d2 up to ~1 ULP of floating-point rounding. The
-  // tie is therefore broken by FP noise: sometimes phi is kept, sometimes
-  // phi +- pi is returned. Deterministic cases:
+  // Steering angle is not pi-periodic: unwrap only picks the equivalent angle
+  // modulo 2*pi that is closest to the reference (E13).
   EXPECT_DOUBLE_EQ(EdgeG3Continuity::unwrapSteeringAngle(0.7, 0.5), 0.7);
   EXPECT_DOUBLE_EQ(EdgeG3Continuity::unwrapSteeringAngle(-2.5, 0.5), -2.5);
   EXPECT_DOUBLE_EQ(EdgeG3Continuity::unwrapSteeringAngle(-0.5, 0.5), -0.5);
 
-  // FP-noise case: result must be one of the equivalent candidates (any would
-  // be acceptable semantically), observed on this platform: 2.8 + pi.
+  // The delta must stay within (-pi, pi]; the old phi +- pi candidates could
+  // push it past pi depending on floating-point noise.
   const double r = EdgeG3Continuity::unwrapSteeringAngle(2.8, 0.5);
-  const bool valid = (std::abs(r - 2.8) < 1e-12) || (std::abs(r - (2.8 + M_PI)) < 1e-12) ||
-                     (std::abs(r - (2.8 - M_PI)) < 1e-12);
-  EXPECT_TRUE(valid);
-  EXPECT_NEAR(r, 2.8 + M_PI, 1e-12);  // observed behavior on this platform
+  EXPECT_NEAR(r, 2.8, 1e-12);
+
+  // E13 regression: phi1 ~ -1.505, phi2 ~ 1.06 (both near +-pi/2). The old
+  // tie-break could return phi2 + pi and produce a delta of 5.71 instead of
+  // the correct 2.565.
+  const double delta = EdgeG3Continuity::unwrapSteeringAngle(1.06, -1.505) - (-1.505);
+  EXPECT_NEAR(delta, 2.565, 1e-6);
+  EXPECT_LT(std::abs(delta), M_PI);
 }
 
+// E13: Jacobian near rotate-in-place (mm-scale translation while turning gives
+// steering angles close to +-pi/2, where the old unwrap tie-break flipped the
+// branch between computeError() and linearizeOplus()).
+TEST(EdgeG3Continuity, JacobianMatchesNumericNearRotateInPlace) {
+  auto params = makeParams();
+
+  // phi1 = atan(-13.9) ~ -1.505, phi2 = atan(1.784) ~ 1.060.
+  VertexPose *p1 = new VertexPose();
+  p1->setEstimate(PoseSE2(0, 0, 0));
+  VertexPose *p2 = new VertexPose();
+  p2->setEstimate(PoseSE2(0.01, 0, -0.13175));
+  VertexPose *p3 = new VertexPose();
+  p3->setEstimate(PoseSE2(0.02, 0, -0.13175 + 0.01691));
+  VertexTimeDiff *dt1 = new VertexTimeDiff(1.0);
+  VertexTimeDiff *dt2 = new VertexTimeDiff(1.0);
+
+  EdgeG3Continuity edge;
+  edge.setVertex(0, p1);
+  edge.setVertex(1, p2);
+  edge.setVertex(2, p3);
+  edge.setVertex(3, dt1);
+  edge.setVertex(4, dt2);
+  edge.setTebConfig(params);
+  edge.computeError();
+
+  // delta_phi = 2.565, steer_rate = 2.565 -> active penalty.
+  EXPECT_GT(edge.error()[0], 0.0);
+  expectAnalyticJacobianMatchesNumericMulti(edge);
+
+  delete p1;
+  delete p2;
+  delete p3;
+  delete dt1;
+  delete dt2;
+}
 
 // Analytic Jacobian vs finite differences. Curvatures 0.2 and 0.3 ->
 // steering rate 0.1986, active (below steering_rate_max + eps); directions

@@ -280,6 +280,7 @@ public:
 class EdgeJerkStart : public BaseTebMultiEdge<2, const geometry_msgs::msg::Twist*>
 {
 public:
+  using BaseTebMultiEdge<2, const geometry_msgs::msg::Twist *>::linearizeOplus;
 
   /**
    * @brief Constuct edge.
@@ -411,6 +412,21 @@ public:
     const AccelPairGrads pair = makeAccelPairGrads(
       seg1, sig1, vel1, omega1, seg2, sig2, vel2, omega2);
 
+    // d(vel1)/d(pose) for the first segment (includes the 1/dt factor), used
+    // to subtract the initial-acceleration contribution from the jerk gradient.
+    const Eigen::Vector3d dvel1_dpose0(
+        (-sig1.sigma * seg1.arc * seg1.unit().x() - seg1.d0 * seg1.arc * sig1.deriv * seg1.cos_i) /
+            dt1v,
+        (-sig1.sigma * seg1.arc * seg1.unit().y() - seg1.d0 * seg1.arc * sig1.deriv * seg1.sin_i) /
+            dt1v,
+        dvel1_dtheta1);
+    const Eigen::Vector3d dvel1_dpose1(
+        (sig1.sigma * seg1.arc * seg1.unit().x() + seg1.d0 * seg1.arc * sig1.deriv * seg1.cos_i) /
+            dt1v,
+        (sig1.sigma * seg1.arc * seg1.unit().y() + seg1.d0 * seg1.arc * sig1.deriv * seg1.sin_i) /
+            dt1v,
+        dvel1_dtheta2);
+
     const double dt2v = dt2->dt();
     const double denom = dt1v / 2.0 + (dt1v + dt2v) / 4.0;
     const double jerk_lin = (pair.a_lin - acc0_lin) / denom;
@@ -430,15 +446,13 @@ public:
     _jacobianOplus[4].setZero();
 
     // conf1
-    _jacobianOplus[0](0, 0) = dev_lin * (-sig1.sigma * seg1.arc * seg1.unit().x() * inv_dt1_2 / denom);
-    _jacobianOplus[0](0, 1) = dev_lin * (-sig1.sigma * seg1.arc * seg1.unit().y() * inv_dt1_2 / denom);
-    _jacobianOplus[0](0, 2) = dev_lin * (pair.lin_pose[0].z() - (-dvel1_dtheta1 / dt1v)) / denom;
-    _jacobianOplus[0](1, 2) = dev_rot * (pair.rot_pose[0].z() - inv_dt1_2) / denom;
+    _jacobianOplus[0].block<1, 3>(0, 0) =
+        dev_lin * (pair.lin_pose[0] - dvel1_dpose0 / dt1v).transpose() / denom;
+    _jacobianOplus[0](1, 2) = dev_rot * (pair.rot_pose[0].z() + inv_dt1_2) / denom;
     // conf2
-    _jacobianOplus[1].block<1, 2>(0, 0) = dev_lin *
-      ((pair.lin_pose[1].head<2>() + sig1.sigma * seg1.arc * seg1.unit() * inv_dt1_2).transpose()) / denom;
-    _jacobianOplus[1](0, 2) = dev_lin * (pair.lin_pose[1].z() - (-dvel1_dtheta2 / dt1v)) / denom;
-    _jacobianOplus[1](1, 2) = dev_rot * (pair.rot_pose[1].z() + inv_dt1_2) / denom;
+    _jacobianOplus[1].block<1, 3>(0, 0) =
+        dev_lin * (pair.lin_pose[1] - dvel1_dpose1 / dt1v).transpose() / denom;
+    _jacobianOplus[1](1, 2) = dev_rot * (pair.rot_pose[1].z() - inv_dt1_2) / denom;
     // conf3
     _jacobianOplus[2].block<1, 3>(0, 0) = dev_lin * (pair.lin_pose[2].transpose()) / denom;
     _jacobianOplus[2].block<1, 3>(1, 0) = dev_rot * (pair.rot_pose[2].transpose()) / denom;
@@ -493,6 +507,7 @@ public:
 class EdgeJerkGoal : public BaseTebMultiEdge<2, const geometry_msgs::msg::Twist*>
 {
 public:
+  using BaseTebMultiEdge<2, const geometry_msgs::msg::Twist *>::linearizeOplus;
 
   /**
    * @brief Constuct edge.
@@ -624,6 +639,21 @@ public:
     const AccelPairGrads pair = makeAccelPairGrads(
       seg1, sig1, vel1, omega1, seg2, sig2, vel2, omega2);
 
+    // d(vel2)/d(pose) for the second segment (includes the 1/dt factor), used
+    // to subtract the final-acceleration contribution from the jerk gradient.
+    const Eigen::Vector3d dvel2_dpose1(
+        (-sig2.sigma * seg2.arc * seg2.unit().x() - seg2.d0 * seg2.arc * sig2.deriv * seg2.cos_i) /
+            dt2v,
+        (-sig2.sigma * seg2.arc * seg2.unit().y() - seg2.d0 * seg2.arc * sig2.deriv * seg2.sin_i) /
+            dt2v,
+        dvel2_dtheta2);
+    const Eigen::Vector3d dvel2_dpose2(
+        (sig2.sigma * seg2.arc * seg2.unit().x() + seg2.d0 * seg2.arc * sig2.deriv * seg2.cos_i) /
+            dt2v,
+        (sig2.sigma * seg2.arc * seg2.unit().y() + seg2.d0 * seg2.arc * sig2.deriv * seg2.sin_i) /
+            dt2v,
+        dvel2_dtheta3);
+
     const double dt1v = dt1->dt();
     const double denom = (dt1v + dt2v) / 4.0 + dt2v / 2.0;
     const double jerk_lin = (acc2_lin - pair.a_lin) / denom;
@@ -648,27 +678,25 @@ public:
     _jacobianOplus[0].block<1, 3>(1, 0) =
       dev_rot * (-pair.rot_pose[0].transpose()) / denom;
     // conf2
-    _jacobianOplus[1].block<1, 2>(0, 0) = dev_lin *
-      ((sig2.sigma * seg2.arc * seg2.unit() * inv_dt2_2 - pair.lin_pose[1].head<2>()).transpose()) / denom;
-    _jacobianOplus[1](0, 2) = dev_lin * ((-dvel2_dtheta2 / dt2v - pair.lin_pose[1].z()) / denom);
-    _jacobianOplus[1](1, 2) = dev_rot * ((inv_dt2_2 - pair.rot_pose[1].z()) / denom);
+    _jacobianOplus[1].block<1, 3>(0, 0) =
+        dev_lin * (-dvel2_dpose1 / dt2v - pair.lin_pose[1]).transpose() / denom;
+    _jacobianOplus[1](1, 2) = dev_rot * (inv_dt2_2 - pair.rot_pose[1].z()) / denom;
     // goal pose
-    _jacobianOplus[2].block<1, 2>(0, 0) = dev_lin *
-      ((-sig2.sigma * seg2.arc * seg2.unit() * inv_dt2_2 - pair.lin_pose[2].head<2>()).transpose()) / denom;
-    _jacobianOplus[2](0, 2) = dev_lin * ((-dvel2_dtheta3 / dt2v - pair.lin_pose[2].z()) / denom);
-    _jacobianOplus[2](1, 2) = dev_rot * ((-inv_dt2_2 - pair.rot_pose[2].z()) / denom);
+    _jacobianOplus[2].block<1, 3>(0, 0) =
+        dev_lin * (-dvel2_dpose2 / dt2v - pair.lin_pose[2]).transpose() / denom;
+    _jacobianOplus[2](1, 2) = dev_rot * (-inv_dt2_2 - pair.rot_pose[2].z()) / denom;
     // deltaT1
     _jacobianOplus[3](0, 0) = dev_lin *
       (-pair.lin_dt[0] / denom - jerk_lin * (1.0 / 4.0) / denom);
     _jacobianOplus[3](1, 0) = dev_rot *
       (-pair.rot_dt[0] / denom - jerk_rot * (1.0 / 4.0) / denom);
     // deltaT2
-    _jacobianOplus[4](0, 0) = dev_lin *
-      ((-acc2_lin / dt2v - vel2 * inv_dt2_2 - pair.lin_dt[1]) / denom -
-       jerk_lin * (3.0 / 4.0) / denom);
-    _jacobianOplus[4](1, 0) = dev_rot *
-      ((-acc2_rot / dt2v - omega2 * inv_dt2_2 - pair.rot_dt[1]) / denom -
-       jerk_rot * (3.0 / 4.0) / denom);
+    _jacobianOplus[4](0, 0) =
+        dev_lin * ((-acc2_lin / dt2v + vel2 * inv_dt2_2 - pair.lin_dt[1]) / denom -
+                   jerk_lin * (3.0 / 4.0) / denom);
+    _jacobianOplus[4](1, 0) =
+        dev_rot * ((-acc2_rot / dt2v + omega2 * inv_dt2_2 - pair.rot_dt[1]) / denom -
+                   jerk_rot * (3.0 / 4.0) / denom);
   }
 #endif  // USE_ANALYTIC_JACOBI
 

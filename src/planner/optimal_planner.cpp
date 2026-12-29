@@ -1004,10 +1004,18 @@ template <typename EdgeType, int InfoDim, typename... Args>
 void DiscreteTEBPlanner::addEdgesGeneric(const EdgeDescriptor &desc,
                                          const std::array<double, InfoDim> &weights,
                                          Args &&...args) {
-  // Prüfe ob alle weights > 0
-  for (double w : weights)
-    if (w == 0.0)
-      return;
+  // Skip the edge only if every dimension is disabled. A zero weight in a
+  // single dimension must not drop the other (active) dimensions: g2o simply
+  // leaves that row unconstrained via the zero diagonal information entry.
+  bool all_weights_zero = true;
+  for (double w : weights) {
+    if (w != 0.0) {
+      all_weights_zero = false;
+      break;
+    }
+  }
+  if (all_weights_zero)
+    return;
 
   const int n = static_cast<int>(teb_.sizePoses());
 

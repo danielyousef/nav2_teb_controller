@@ -122,6 +122,39 @@ TEST(EdgeAccelerationHolonomic, JacobianMatchesNumeric) {
   delete dt2;
 }
 
+// E5: rotational acceleration active (acc_rot = 2.0 > a_max_theta - eps), so
+// the middle-pose theta partial of the rotational row is exercised. The
+// existing JacobianMatchesNumeric has acc_rot = 0, which hides the sign bug.
+TEST(EdgeAccelerationHolonomic, JacobianMatchesNumericRotationalAccelActive) {
+  auto params = makeParams();
+
+  VertexPose *p1 = new VertexPose();
+  p1->setEstimate(PoseSE2(0, 0, 0.0));
+  VertexPose *p2 = new VertexPose();
+  p2->setEstimate(PoseSE2(0.5, 0.5, 0.5));
+  VertexPose *p3 = new VertexPose();
+  p3->setEstimate(PoseSE2(1.5, 1.5, 1.5));
+  VertexTimeDiff *dt1 = new VertexTimeDiff(0.5);
+  VertexTimeDiff *dt2 = new VertexTimeDiff(0.5);
+
+  EdgeAccelerationHolonomic edge;
+  edge.setVertex(0, p1);
+  edge.setVertex(1, p2);
+  edge.setVertex(2, p3);
+  edge.setVertex(3, dt1);
+  edge.setVertex(4, dt2);
+  edge.setTebConfig(params);
+  edge.computeError();
+
+  expectAnalyticJacobianMatchesNumericMulti(edge);
+
+  delete p1;
+  delete p2;
+  delete p3;
+  delete dt1;
+  delete dt2;
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -187,16 +187,15 @@ public:
   }
 #endif  // USE_ANALYTIC_JACOBI
 
-
-  /// Pick the equivalent angle (φ or φ±π) closest to reference
+  /// Pick the angle equivalent to phi modulo 2*pi that is closest to reference.
+  /// The steering wheel supports a full 360 deg swing and is a directed angle
+  /// that wraps at +-pi (a command past +-pi flips to the other side, e.g.
+  /// 90 deg == -270 deg), i.e. it is 2*pi-periodic, NOT pi-periodic: phi +- pi
+  /// are 180 deg apart (different wheel orientations) and must not be treated
+  /// as equivalent.
   static double unwrapSteeringAngle(double phi, double reference)
   {
-    const double d0 = std::abs(angles::normalize_angle(phi - reference));
-    const double d1 = std::abs(angles::normalize_angle(phi + M_PI - reference));
-    const double d2 = std::abs(angles::normalize_angle(phi - M_PI - reference));
-    if (d1 < d0 && d1 < d2) return phi + M_PI;
-    if (d2 < d0 && d2 < d1) return phi - M_PI;
-    return phi;
+    return reference + angles::normalize_angle(phi - reference);
   }
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 };

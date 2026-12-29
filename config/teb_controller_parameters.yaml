@@ -145,9 +145,9 @@ teb_controller:
               model/points. Consumed by: TEBController::configure (Footprint).
           model:
             type: string
-            default_value: ""
+            default_value: "circles"
             description: >
-              Footprint model: 'polygon' or 'circle'. Consumed by: TEBController::configure (Footprint).
+              Footprint model: 'circles' or 'polygon'. Consumed by: TEBController::configure (Footprint).
           points:
             type: string
             default_value: ""
@@ -206,9 +206,10 @@ teb_controller:
 
       v_max_theta:
         type: double
-        default_value: 0.0
+        default_value: 1.0
         description: >
-          Maximum angular velocity [rad/s]. Consumed by: EdgeVelocity* and saturateVelocity.
+          Maximum angular velocity [rad/s]. Must be > 0 for the robot to rotate; 0 pins omega to
+          zero. Consumed by: EdgeVelocity* and saturateVelocity.
         validation:
           bounds<>: [0.0, 10.0]
 

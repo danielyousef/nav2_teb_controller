@@ -180,7 +180,7 @@ public:
     _jacobianOplus[1](1, 1) = dev_y * (-2.0 / sum_time * (rot2(1, 1) / dt2->dt() + rot1(1, 1) / dt1->dt()));
     _jacobianOplus[1](0, 2) = dev_x * (2.0 / sum_time * drot2.x() / dt2->dt());
     _jacobianOplus[1](1, 2) = dev_y * (2.0 / sum_time * drot2.y() / dt2->dt());
-    _jacobianOplus[1](2, 2) = dev_rot * (2.0 / sum_time * (1.0 / dt1->dt() + 1.0 / dt2->dt()));
+    _jacobianOplus[1](2, 2) = dev_rot * (-2.0 / sum_time * (1.0 / dt1->dt() + 1.0 / dt2->dt()));
     // conf3
     _jacobianOplus[2](0, 0) = dev_x * (2.0 / sum_time * rot2(0, 0) / dt2->dt());
     _jacobianOplus[2](0, 1) = dev_x * (2.0 / sum_time * rot2(0, 1) / dt2->dt());

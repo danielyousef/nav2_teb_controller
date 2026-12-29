@@ -62,13 +62,13 @@ public:
     t[0] = 0;
     theta[0] = pose_n_minus_4->theta();
     t[1] = dt_n_minus_4->dt();
-    theta[1] = theta[0] + angles::normalize_angle(pose_n_minus_3->theta() + theta[0]);
+    theta[1] = theta[0] + angles::normalize_angle(pose_n_minus_3->theta() - theta[0]);
     t[2] = t[1] + dt_n_minus_3->dt();
-    theta[2] = theta[1] + angles::normalize_angle(pose_n_minus_2->theta() + theta[1]);
+    theta[2] = theta[1] + angles::normalize_angle(pose_n_minus_2->theta() - theta[1]);
     t[3] = t[2] + dt_n_minus_2->dt();
-    theta[3] = theta[2] + angles::normalize_angle(pose_n_minus_1->theta() + theta[2]);
+    theta[3] = theta[2] + angles::normalize_angle(pose_n_minus_1->theta() - theta[2]);
     t[4] = t[3] + dt_n_minus_1->dt();
-    theta[4] = theta[3] + angles::normalize_angle(pose_n->theta() + theta[3]);
+    theta[4] = theta[3] + angles::normalize_angle(pose_n->theta() - theta[3]);
 
     Eigen::Matrix<double, 5, 2> A_rot;
     Eigen::Matrix<double, 5, 1> B_rot;
@@ -115,8 +115,9 @@ public:
    *
    * omega is the least-squares slope over the (t, theta) window (linear in
    * theta, nonlinear in t); v is the window-averaged translational velocity.
-   * The theta recursion theta[k] = theta[k-1] + normalize(pose + theta[k-1])
-   * has derivative 2 w.r.t. the previous cumulative angle.
+   * The theta recursion theta[k] = theta[k-1] + normalize(raw_k - theta[k-1])
+   * is locally independent of theta[k-1] (derivative 0), so each unwrapped
+   * theta[k] depends only on its own pose angle with derivative 1.
    */
 #if USE_ANALYTIC_JACOBI
   void linearizeOplus() override
@@ -142,13 +143,13 @@ public:
     t[0] = 0;
     theta[0] = pose_n_minus_4->theta();
     t[1] = dt_n_minus_4->dt();
-    theta[1] = theta[0] + angles::normalize_angle(pose_n_minus_3->theta() + theta[0]);
+    theta[1] = theta[0] + angles::normalize_angle(pose_n_minus_3->theta() - theta[0]);
     t[2] = t[1] + dt_n_minus_3->dt();
-    theta[2] = theta[1] + angles::normalize_angle(pose_n_minus_2->theta() + theta[1]);
+    theta[2] = theta[1] + angles::normalize_angle(pose_n_minus_2->theta() - theta[1]);
     t[3] = t[2] + dt_n_minus_2->dt();
-    theta[3] = theta[2] + angles::normalize_angle(pose_n_minus_1->theta() + theta[2]);
+    theta[3] = theta[2] + angles::normalize_angle(pose_n_minus_1->theta() - theta[2]);
     t[4] = t[3] + dt_n_minus_1->dt();
-    theta[4] = theta[3] + angles::normalize_angle(pose_n->theta() + theta[3]);
+    theta[4] = theta[3] + angles::normalize_angle(pose_n->theta() - theta[3]);
 
     const double total_dist =
       (pose_n_minus_3->position() - pose_n_minus_4->position()).norm() +
@@ -174,14 +175,10 @@ public:
     const Eigen::Matrix<double, 2, 5> pinv =
       A_rot.completeOrthogonalDecomposition().pseudoInverse();
 
-    // d omega / d theta_pose_j = sum_k pinv(1,k) * d theta[k]/d theta_pose_j
-    // with the recursion derivative chain (2^m factors).
-    const double dw_dtheta[5] = {
-      pinv(1, 0) + 2.0 * pinv(1, 1) + 4.0 * pinv(1, 2) + 8.0 * pinv(1, 3) + 16.0 * pinv(1, 4),
-      pinv(1, 1) + 2.0 * pinv(1, 2) + 4.0 * pinv(1, 3) + 8.0 * pinv(1, 4),
-      pinv(1, 2) + 2.0 * pinv(1, 3) + 4.0 * pinv(1, 4),
-      pinv(1, 3) + 2.0 * pinv(1, 4),
-      pinv(1, 4)};
+    // d omega / d theta_pose_j = sum_k pinv(1,k) * d theta[k]/d theta_pose_j.
+    // The corrected unwrap makes theta[k] depend only on its own pose angle
+    // (d theta[k]/d theta_pose_j = delta_kj), so this is simply pinv(1,j).
+    const double dw_dtheta[5] = {pinv(1, 0), pinv(1, 1), pinv(1, 2), pinv(1, 3), pinv(1, 4)};
 
     // d omega / d dt_m: omega = sum_k w_k theta_k with w_k = (t_k - t_mean)/S
     // and S = sum_k (t_k - t_mean)^2; theta is independent of the dt's, so
