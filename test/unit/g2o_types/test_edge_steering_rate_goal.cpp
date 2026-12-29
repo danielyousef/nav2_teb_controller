@@ -1,4 +1,7 @@
 #include <gtest/gtest.h>
+#include <memory>
+#include <cmath>
+#include <array>
 
 #include <Eigen/Core>
 
@@ -48,7 +51,7 @@ TEST(EdgeSteeringRateGoal, MatchingGoalAngleZeroError) {
 
 
 // Analytic Jacobian vs finite differences. phi ~ 0.398 rad, goal 0.5:
-// rate = 0.205, active; sigmoid direction term smooth (forward motion).
+// rate = 0.205, active; forward motion (direction sign +1).
 TEST(EdgeSteeringRateGoal, JacobianMatchesNumeric) {
   auto params = makeParams();
 
@@ -72,6 +75,35 @@ TEST(EdgeSteeringRateGoal, JacobianMatchesNumeric) {
   delete p2;
   delete dt;
 }
+namespace {
+double goalError(double s, double dtheta, bool reverse) {
+  auto params = makeParams();
+  auto v1 = std::make_unique<VertexPose>();
+  auto v2 = std::make_unique<VertexPose>();
+  auto dt = std::make_unique<VertexTimeDiff>(0.4);
+  v1->setEstimate(PoseSE2(0, 0, 0));
+  v2->setEstimate(PoseSE2(reverse ? -s : s, 0, dtheta));
+  EdgeSteeringRateGoal edge;
+  edge.setVertex(0, v1.get());
+  edge.setVertex(1, v2.get());
+  edge.setVertex(2, dt.get());
+  edge.setTebConfig(params);
+  edge.computeError();
+  return edge.error()[0];
+}
+}  // namespace
+
+// E11: exact phi (no sigmoid shrink). Reverse into the goal means the wheel
+// points backwards (|phi| > pi/2), far from the goal wheel angle 0.
+TEST(EdgeSteeringRateGoal, ExactMagnitudeAndReverseWheelAngle) {
+  const double s = 0.1, dtheta = 0.05;
+  const double phi_fwd = std::atan(1.055 * dtheta / s);
+  EXPECT_NEAR(goalError(s, dtheta, false), phi_fwd / 0.4 - (0.25 - 0.1), 1e-9);
+  const double phi_rev = std::atan2(1.055 * -dtheta, -s);
+  EXPECT_NEAR(goalError(s, -dtheta, true), std::abs(phi_rev) / 0.4 - (0.25 - 0.1), 1e-9);
+  EXPECT_GT(std::abs(phi_rev), M_PI_2);
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <memory>
+#include <array>
 
 #include <Eigen/Core>
 #include <cmath>
@@ -66,8 +68,8 @@ TEST(EdgeSteeringRateStart, HighInitialRatePenalized) {
   edge.setTebConfig(params);
   edge.computeError();
 
-  // phi = atan(1.055*0.2) * fast_sigmoid(100), rate = phi/1 > 0.25 - eps
-  const double phi = std::atan(1.055 * 0.2) * fast_sigmoid(100.0);
+  // phi = atan(1.055*0.2) (hard direction sign, no sigmoid scaling - E11)
+  const double phi = std::atan(1.055 * 0.2);
   const double expected = phi - (0.25 - 0.1);
   EXPECT_NEAR(edge.error()[0], expected, 1e-6);
 
@@ -102,6 +104,38 @@ TEST(EdgeSteeringRateStart, JacobianMatchesNumeric) {
   delete p2;
   delete dt;
 }
+namespace {
+// E11: start edge sees the robot's wheel angle convention exactly.
+// Limit 0.1 with eps 0.1 -> every non-zero rate is penalised (E14 clamp).
+double startError(double s, double dtheta, double measured, bool reverse) {
+  auto params = makeParams();
+  params.FollowPath.robot.steering_rate_max = 0.1;
+  auto v1 = std::make_unique<VertexPose>();
+  auto v2 = std::make_unique<VertexPose>();
+  auto dt = std::make_unique<VertexTimeDiff>(0.4);
+  v1->setEstimate(PoseSE2(0, 0, 0));
+  v2->setEstimate(PoseSE2(reverse ? -s : s, 0, dtheta));
+  EdgeSteeringRateStart edge;
+  edge.setVertex(0, v1.get());
+  edge.setVertex(1, v2.get());
+  edge.setVertex(2, dt.get());
+  edge.setInitialSteeringAngle(measured);
+  edge.setTebConfig(params);
+  edge.computeError();
+  return edge.error()[0];
+}
+}  // namespace
+
+TEST(EdgeSteeringRateStart, MatchesWheelAngleShortSegments) {
+  for (double s : {0.05, 0.1, 0.3}) {
+    // forward, wheel at 0.3: dtheta / s = tan(0.3) / L  (fast_sigmoid used to shrink phi)
+    const double dtheta = std::tan(0.3) / 1.055 * s;
+    EXPECT_NEAR(startError(s, dtheta, 0.3, false), 0.0, 1e-9) << "s=" << s;
+    // reverse, wheel at pi - 0.3 driving forward: v < 0, omega > 0 -> dtheta = +tan(0.3)/L * s
+    EXPECT_NEAR(startError(s, dtheta, M_PI - 0.3, true), 0.0, 1e-9) << "reverse s=" << s;
+  }
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

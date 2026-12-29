@@ -87,7 +87,10 @@ void expectAnalyticJacobianMatchesNumeric(EdgeT & edge,
       vertex->pop();
       update[d] = 0.0;
 
-      numeric.col(d) = (e_plus - e_minus) / (2.0 * delta);
+      // Scalar loop on purpose: the vectorised Eigen expression on 1-row
+      // dynamic vectors trips a GCC 13 -Warray-bounds false positive (-Werror).
+      for (Eigen::Index r = 0; r < e_plus.size(); ++r)
+        numeric(r, d) = (e_plus[r] - e_minus[r]) / (2.0 * delta);
     }
 
     for (int r = 0; r < numeric.rows(); ++r) {

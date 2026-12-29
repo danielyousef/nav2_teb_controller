@@ -182,4 +182,63 @@ inline AccelPairGrads makeAccelPairGrads(
   return g;
 }
 
+/**
+ * @brief Steering angle implied by one segment, single convention for all
+ *        steering edges (G3, steering rate interior/start/goal).
+ *
+ * Tricycle with a 360 deg steerable drive wheel: the wheel angle is the
+ * direction of the drive wheel, phi = atan2(omega * L, v) in (-pi, pi] - the
+ * same convention as convertTwistToAckermann() and the /tricycle_state
+ * feedback. Forward motion gives |phi| < pi/2, reverse motion |phi| > pi/2
+ * (wheel turned towards 180 deg), straight reverse phi = +-pi. Per segment:
+ *
+ *   phi = atan2(L * g(dtheta), s_signed),  s_signed = sign * |delta|
+ *
+ * g(a) = 2 sin(a/2) (exact arc / chord curvature) or a; sign = +1 forward,
+ * -1 reverse (from delta . heading_i). The hard sign is continuous under atan2
+ * except on a straight sideways segment. Steering differences must be taken
+ * with angles::normalize_angle (2*pi periodic). A forward->reverse cusp thus
+ * needs a ~pi swing of the wheel and is penalised by the rate edges (E8 for
+ * this robot); start/goal no longer shrink phi with fast_sigmoid (E11).
+ *
+ * The derivatives treat sign as locally constant:
+ *   d phi / d p_i = -dphi_ddist * u,  d phi / d p_{i+1} = dphi_ddist * u
+ *   d phi / d theta_i = -dphi_dangle, d phi / d theta_{i+1} = dphi_dangle
+ */
+struct SegmentSteering
+{
+  bool valid = false;        // false if |delta| < min_dist (phi undefined)
+  double phi = 0.0;
+  double sign = 1.0;
+  double dist = 0.0;         // |delta|
+  Eigen::Vector2d unit = Eigen::Vector2d::Zero();
+  double dphi_ddist = 0.0;
+  double dphi_dangle = 0.0;
+};
+
+inline SegmentSteering makeSegmentSteering(
+  const Eigen::Vector2d & delta, double theta_i, double theta_ip1, double wheelbase,
+  bool exact_arc_length, double min_dist)
+{
+  SegmentSteering st;
+  st.dist = delta.norm();
+  if (st.dist < min_dist) {
+    return st;
+  }
+  st.valid = true;
+  st.unit = delta / st.dist;
+  st.sign = (delta.x() * std::cos(theta_i) + delta.y() * std::sin(theta_i) >= 0.0) ? 1.0 : -1.0;
+  const double a = angles::normalize_angle(theta_ip1 - theta_i);
+  const double g = exact_arc_length ? 2.0 * std::sin(a / 2.0) : a;
+  const double g_prime = exact_arc_length ? std::cos(a / 2.0) : 1.0;
+  // phi = atan2(y, x), y = L g(a), x = sign * dist
+  const double y = wheelbase * g;
+  const double x = st.sign * st.dist;
+  const double r2 = x * x + y * y;
+  st.phi = std::atan2(y, x);
+  st.dphi_ddist = -st.sign * y / r2;            // d phi / d x * d x / d dist
+  st.dphi_dangle = wheelbase * g_prime * x / r2;  // d phi / d y * d y / d a
+  return st;
+}
+
 }  // namespace nav2_teb_controller

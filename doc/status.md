@@ -28,6 +28,10 @@ project-state details live.
 - 3-phase stepwise optimization (obstacles+G3+kinematics → kinodynamics → efficiency), per-phase weight
   ramp, divergence detection, cost breakdown logging
 - Solvers: eigen (default), cholmod, csparse, dense; algorithms: gauss_newton, levenberg_marquardt
+- Single steering convention for G3 and all steering-rate edges (`makeSegmentSteering` in
+  `edge_kinodynamics_helpers.hpp`), matching the 360 deg tricycle wheel and `convertTwistToAckermann`:
+  phi = atan2(L * g(dtheta), s_signed) in (-pi, pi]; reverse -> |phi| > pi/2; steering differences
+  are 2*pi-periodic. A forward<->reverse cusp is a ~pi wheel swing and is penalised by G3.
 
 ### Obstacle Avoidance & Feasibility
 - ESDF (Meijster O(n) EDT) with bilinear query (C¹) + analytical gradient

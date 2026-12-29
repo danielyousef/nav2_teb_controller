@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <memory>
+#include <array>
 
 #include <Eigen/Core>
 #include <cmath>
@@ -154,6 +156,62 @@ TEST(EdgeSteeringRate, JacobianMatchesNumeric) {
   delete dt1;
   delete dt2;
 }
+namespace cusp {
+// Segment 1 forward over s with wheel angle phi; segment 2 reverses over s.
+// keep=true : body keeps turning the same way relative to travel (dtheta2 = -k s),
+//             for the 360 deg wheel that is phi2 = phi - pi (a ~pi wheel swing).
+// keep=false: dtheta2 = +k s -> phi2 = pi - phi.
+inline std::array<PoseSE2, 3> poses(double phi, double s, double L, bool keep) {
+  const double k = std::tan(phi) / L;
+  const double th1 = k * s;
+  const PoseSE2 p0(0.0, 0.0, 0.0);
+  const PoseSE2 p1(s, 0.0, th1);
+  const double th2 = keep ? th1 - k * s : th1 + k * s;
+  const PoseSE2 p2(s - s * std::cos(th1), -s * std::sin(th1), th2);
+  return {p0, p1, p2};
+}
+// Straight reverse (heading 0, driving -x) with tiny opposite turns, so the
+// wheel angle crosses +-pi between the two segments.
+inline std::array<PoseSE2, 3> reverseAcrossWrap(double s, double dth) {
+  const PoseSE2 p0(0.0, 0.0, 0.0);
+  const PoseSE2 p1(-s, 0.0, dth);
+  const PoseSE2 p2(-s - s * std::cos(dth), -s * std::sin(dth), 0.0);
+  return {p0, p1, p2};
+}
+}  // namespace cusp
+
+namespace {
+struct RateFixture {
+  teb_controller::Params params = makeParams();
+  std::unique_ptr<VertexPose> p[3];
+  std::unique_ptr<VertexTimeDiff> dt[2];
+  EdgeSteeringRate edge;
+  RateFixture(const std::array<PoseSE2, 3> &poses, double dt_val) {
+    for (int i = 0; i < 3; ++i) {
+      p[i] = std::make_unique<VertexPose>();
+      p[i]->setEstimate(poses[i]);
+      edge.setVertex(i, p[i].get());
+    }
+    for (int i = 0; i < 2; ++i) {
+      dt[i] = std::make_unique<VertexTimeDiff>(dt_val);
+      edge.setVertex(3 + i, dt[i].get());
+    }
+    edge.setTebConfig(params);
+    edge.computeError();
+  }
+};
+}  // namespace
+
+// Same convention as G3: cusp = ~pi wheel swing; straight reverse across the
+// +-pi wrap is free (steering difference is 2*pi-periodic).
+TEST(EdgeSteeringRate, CuspPenalizedReverseWrapFree) {
+  RateFixture cusp_f(cusp::poses(0.3, 0.2, 1.055, /*keep=*/false), 0.4);
+  EXPECT_NEAR(cusp_f.edge.error()[0], (M_PI - 0.6) / 0.4 - (0.25 - 0.1), 1e-9);
+  expectAnalyticJacobianMatchesNumericMulti(cusp_f.edge);
+  RateFixture wrap(cusp::reverseAcrossWrap(0.2, 0.002), 0.4);
+  EXPECT_NEAR(wrap.edge.error()[0], 0.0, 1e-12);
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

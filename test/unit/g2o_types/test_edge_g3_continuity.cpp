@@ -1,4 +1,7 @@
 #include <gtest/gtest.h>
+#include <memory>
+#include <cmath>
+#include <array>
 
 #include <Eigen/Core>
 
@@ -16,6 +19,7 @@ teb_controller::Params makeParams() {
   p.FollowPath.robot.wheelbase = 1.055;
   p.FollowPath.robot.steering_rate_max = 0.25;
   p.FollowPath.optimizer.penalty_epsilon = 0.1;
+  p.FollowPath.optimizer.exact_arc_length = false;
   return p;
 }
 
@@ -240,6 +244,93 @@ TEST(EdgeG3Continuity, JacobianMatchesNumeric) {
   delete dt1;
   delete dt2;
 }
+namespace cusp {
+// Segment 1 forward over s with wheel angle phi; segment 2 reverses over s.
+// keep=true : body keeps turning the same way relative to travel (dtheta2 = -k s),
+//             for the 360 deg wheel that is phi2 = phi - pi (a ~pi wheel swing).
+// keep=false: dtheta2 = +k s -> phi2 = pi - phi.
+inline std::array<PoseSE2, 3> poses(double phi, double s, double L, bool keep) {
+  const double k = std::tan(phi) / L;
+  const double th1 = k * s;
+  const PoseSE2 p0(0.0, 0.0, 0.0);
+  const PoseSE2 p1(s, 0.0, th1);
+  const double th2 = keep ? th1 - k * s : th1 + k * s;
+  const PoseSE2 p2(s - s * std::cos(th1), -s * std::sin(th1), th2);
+  return {p0, p1, p2};
+}
+// Straight reverse (heading 0, driving -x) with tiny opposite turns, so the
+// wheel angle crosses +-pi between the two segments.
+inline std::array<PoseSE2, 3> reverseAcrossWrap(double s, double dth) {
+  const PoseSE2 p0(0.0, 0.0, 0.0);
+  const PoseSE2 p1(-s, 0.0, dth);
+  const PoseSE2 p2(-s - s * std::cos(dth), -s * std::sin(dth), 0.0);
+  return {p0, p1, p2};
+}
+}  // namespace cusp
+
+namespace {
+struct G3Fixture {
+  teb_controller::Params params = makeParams();
+  std::unique_ptr<VertexPose> p[3];
+  std::unique_ptr<VertexTimeDiff> dt[2];
+  EdgeG3Continuity edge;
+  G3Fixture(const std::array<PoseSE2, 3> &poses, double dt_val, bool exact = false) {
+    params.FollowPath.optimizer.exact_arc_length = exact;
+    for (int i = 0; i < 3; ++i) {
+      p[i] = std::make_unique<VertexPose>();
+      p[i]->setEstimate(poses[i]);
+      edge.setVertex(i, p[i].get());
+    }
+    for (int i = 0; i < 2; ++i) {
+      dt[i] = std::make_unique<VertexTimeDiff>(dt_val);
+      edge.setVertex(3 + i, dt[i].get());
+    }
+    edge.setTebConfig(params);
+    edge.computeError();
+  }
+};
+}  // namespace
+
+// E8 (360 deg tricycle): a forward->reverse cusp needs the wheel to swing ~pi.
+// The former atan(-kappa L) mapped reverse segments into (-pi/2, pi/2).
+TEST(EdgeG3Continuity, CuspIsWheelSwingPenalized) {
+  for (bool exact : {false, true}) {
+    G3Fixture keep(cusp::poses(0.3, 0.2, 1.055, /*keep=*/true), 0.4, exact);
+    EXPECT_NEAR(keep.edge.error()[0], M_PI / 0.4 + 0.1 - 0.25, 1e-9) << "exact=" << exact;
+  }
+  G3Fixture other(cusp::poses(0.3, 0.2, 1.055, /*keep=*/false), 0.4);
+  EXPECT_NEAR(other.edge.error()[0], (M_PI - 0.6) / 0.4 + 0.1 - 0.25, 1e-9);
+}
+
+// Straight reverse: wheel at ~+-pi on both segments; the wrap must not count.
+TEST(EdgeG3Continuity, ReverseStraightAcrossWrapZero) {
+  G3Fixture f(cusp::reverseAcrossWrap(0.2, 0.002), 0.4);
+  EXPECT_NEAR(f.edge.error()[0], 0.0, 1e-12);
+}
+
+// Reverse driving on a constant arc: wheel angle constant (> pi/2) -> no penalty.
+TEST(EdgeG3Continuity, ReverseConstantCurvatureZero) {
+  const double k = 0.5, s = 0.2;
+  const std::array<PoseSE2, 3> poses = {PoseSE2(0, 0, 0), PoseSE2(-s, 0, -k * s),
+                                        PoseSE2(-s - s * std::cos(-k * s), -s * std::sin(-k * s), -2 * k * s)};
+  G3Fixture f(poses, 0.4);
+  EXPECT_NEAR(f.edge.error()[0], 0.0, 1e-9);
+}
+
+TEST(EdgeG3Continuity, JacobianMatchesNumericReverseAndCusp) {
+  G3Fixture cusp_f(cusp::poses(0.3, 0.2, 1.055, /*keep=*/false), 0.4);
+  ASSERT_GT(cusp_f.edge.error()[0], 0.0);
+  expectAnalyticJacobianMatchesNumericMulti(cusp_f.edge);
+  for (bool exact : {false, true}) {
+    // two reverse segments with different curvature, rate active
+    const std::array<PoseSE2, 3> poses = {PoseSE2(0, 0, 0.1), PoseSE2(-0.3, -0.03, -0.2),
+                                          PoseSE2(-0.55, 0.05, 0.3)};
+    G3Fixture f(poses, 0.3, exact);
+    ASSERT_GT(f.edge.error()[0], 0.0);
+    expectAnalyticJacobianMatchesNumericMulti(f.edge);
+  }
+}
+
 int main(int argc, char **argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

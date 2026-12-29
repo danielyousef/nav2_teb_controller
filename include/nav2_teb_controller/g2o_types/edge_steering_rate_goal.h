@@ -38,104 +38,64 @@ public:
    */  
   void computeError() override
   {
-    // read params
-    const double wheelbase = params_->FollowPath.robot.wheelbase;
     const double steering_rate_max = params_->FollowPath.robot.steering_rate_max;
     const double penalty_eps = params_->FollowPath.optimizer.penalty_epsilon;
-    const bool exact_arc_length = params_->FollowPath.optimizer.exact_arc_length;
-
-    //ROS_ASSERT_MSG(cfg_, "You must call setTebConfig on EdgeSteeringRateGoal()");
-    const auto* conf1 = static_cast<const VertexPose*>(_vertices[0]);
-    const auto* conf2 = static_cast<const VertexPose*>(_vertices[1]);
     const auto* dt = static_cast<const VertexTimeDiff*>(_vertices[2]);
-    Eigen::Vector2d delta_s = conf2->estimate().position() - conf1->estimate().position();
-    double dist = delta_s.norm();
-    double angle_diff = angles::normalize_angle( conf2->theta() - conf1->theta() );
 
-    double phi;
-    if (std::abs(dist) < 1e-12)
-    {
-      //ROS_INFO("Goal phi is zero!");
-        phi = 0;
-    }
-    else
-    {
-        if (exact_arc_length)
-            phi = std::atan(wheelbase / dist * 2.0*std::sin(angle_diff/2.0));
-        else
-            phi = std::atan(wheelbase / dist * angle_diff);
-        // if we compute the sign of dist1 using the following method, the optimizer get's stuck (possibly due to non-smoothness and atan).
-        // In case if we apply the sign to the angle directly, it seems to work:
-        phi *= fast_sigmoid( 100.0 * (delta_s.x()*cos(conf1->theta()) + delta_s.y()*sin(conf1->theta())) ); // consider direction
-    }
+    const SegmentSteering st = segment();
+    const double phi = st.valid ? st.phi : 0.0;
     _error[0] = penaltyBoundToInterval(angles::normalize_angle(_measurement - phi) / dt->dt(), steering_rate_max, penalty_eps);
-    //ROS_ASSERT_MSG(std::isfinite(_error[0]), "EdgeSteeringRateGoal::computeError() _error[0]\n",_error[0]);
   }
 
   /**
    * @brief Jacobi matrix of the cost function specified in computeError().
+   *
+   * phi from makeSegmentSteering() (hard direction sign, treated as locally
+   * constant) - the same steering as the interior EdgeSteeringRate (E11).
    */
 #if USE_ANALYTIC_JACOBI
   void linearizeOplus() override
   {
-    // read params
-    const double wheelbase = params_->FollowPath.robot.wheelbase;
     const double steering_rate_max = params_->FollowPath.robot.steering_rate_max;
     const double penalty_eps = params_->FollowPath.optimizer.penalty_epsilon;
-    const bool exact_arc_length = params_->FollowPath.optimizer.exact_arc_length;
-
-    const auto* conf1 = static_cast<const VertexPose*>(_vertices[0]);
-    const auto* conf2 = static_cast<const VertexPose*>(_vertices[1]);
     const auto* dt = static_cast<const VertexTimeDiff*>(_vertices[2]);
-
-    const Eigen::Vector2d delta_s = conf2->position() - conf1->position();
-    const double dist = delta_s.norm();
-    const double angle_diff = angles::normalize_angle(conf2->theta() - conf1->theta());
 
     _jacobianOplus[0].setZero();
     _jacobianOplus[1].setZero();
     _jacobianOplus[2].setZero();
-    if (std::abs(dist) < 1e-12)
-      return;  // error is identically zero (phi == 0, goal steering angle fixed)
+    const SegmentSteering st = segment();
+    if (!st.valid)
+      return;  // phi is constant -> error has no pose / dt dependency worth linearising
 
-    // phi = sigma * atan(k), k = wheelbase/dist * g(angle_diff),
-    // sigma = fast_sigmoid(100 * s), s = delta . heading1
-    const double k = (wheelbase / dist) *
-      (exact_arc_length ? 2.0 * std::sin(angle_diff / 2.0) : angle_diff);
-    const double g_prime = exact_arc_length ? std::cos(angle_diff / 2.0) : 1.0;
-    const double psi = std::atan(k);
-    const double psi_d_dist = -k / (dist * (1.0 + k * k));
-    const double psi_d_angle = (wheelbase / dist) * g_prime / (1.0 + k * k);
-
-    const double cos1 = std::cos(conf1->theta());
-    const double sin1 = std::sin(conf1->theta());
-    const SigmoidTerm sig = makeSigmoidTerm(delta_s, cos1, sin1);
-    const double phi = sig.sigma * psi;
-
+    const double phi = st.phi;
     const double inv_dt = 1.0 / dt->dt();
     const double steer_rate = angles::normalize_angle(_measurement - phi) * inv_dt;
-    const double dev = penaltyBoundToIntervalDerivative(
-      steer_rate, steering_rate_max, penalty_eps);
-
-    const Eigen::Vector2d u = delta_s / dist;
-    // d(phi)/dp1 = sigma * psi_d_dist * (-u) + psi * sig.deriv * (-heading1)
-    // d(phi)/dp2 = sigma * psi_d_dist * ( u) + psi * sig.deriv * ( heading1)
-    // d(phi)/dtheta1 = sigma * psi_d_angle * (-1) + psi * sig.deriv * sig.rot1
-    // d(phi)/dtheta2 = sigma * psi_d_angle
-    _jacobianOplus[0](0, 0) = dev * inv_dt * (-(sig.sigma * psi_d_dist * (-u.x()) +
-      psi * sig.deriv * (-cos1)));
-    _jacobianOplus[0](0, 1) = dev * inv_dt * (-(sig.sigma * psi_d_dist * (-u.y()) +
-      psi * sig.deriv * (-sin1)));
-    _jacobianOplus[0](0, 2) = dev * inv_dt * (-(sig.sigma * psi_d_angle * (-1.0) +
-      psi * sig.deriv * sig.rot1));
-    _jacobianOplus[1](0, 0) = dev * inv_dt * (-(sig.sigma * psi_d_dist * u.x() +
-      psi * sig.deriv * cos1));
-    _jacobianOplus[1](0, 1) = dev * inv_dt * (-(sig.sigma * psi_d_dist * u.y() +
-      psi * sig.deriv * sin1));
-    _jacobianOplus[1](0, 2) = dev * inv_dt * (-(sig.sigma * psi_d_angle));
+    const double dev = penaltyBoundToIntervalDerivative(steer_rate, steering_rate_max, penalty_eps);
+    // d(rate)/d(phi) = -1.0 / dt
+    const double c = dev * -1.0 * inv_dt;
+    const Eigen::Vector2d d_p1 = -st.dphi_ddist * st.unit;
+    const Eigen::Vector2d d_p2 = st.dphi_ddist * st.unit;
+    _jacobianOplus[0](0, 0) = c * d_p1.x();
+    _jacobianOplus[0](0, 1) = c * d_p1.y();
+    _jacobianOplus[0](0, 2) = c * (-st.dphi_dangle);
+    _jacobianOplus[1](0, 0) = c * d_p2.x();
+    _jacobianOplus[1](0, 1) = c * d_p2.y();
+    _jacobianOplus[1](0, 2) = c * st.dphi_dangle;
     _jacobianOplus[2](0, 0) = dev * (-steer_rate * inv_dt);
   }
 #endif  // USE_ANALYTIC_JACOBI
+
+private:
+  SegmentSteering segment() const
+  {
+    const auto* c1 = static_cast<const VertexPose*>(_vertices[0]);
+    const auto* c2 = static_cast<const VertexPose*>(_vertices[1]);
+    return makeSegmentSteering(c2->position() - c1->position(), c1->theta(), c2->theta(),
+                               params_->FollowPath.robot.wheelbase,
+                               params_->FollowPath.optimizer.exact_arc_length, 1e-12);
+  }
+
+public:
 
   void setGoalSteeringAngle(double steering_angle)
   {
