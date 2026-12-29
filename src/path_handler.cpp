@@ -22,9 +22,11 @@ bool PathHandler::prepareLocalPlan(const nav_msgs::msg::Path &global_plan,
   const double prune_dist = params_->FollowPath.trajectory.global_plan_prune_distance;
   const double global_plan_lookahead =
       params_->FollowPath.trajectory.max_global_plan_lookahead_dist;
-  const double path_length_time_based = robot_vel.linear.x * 5.0;
-  const double path_length =
-      std::clamp(1.0 * global_plan_lookahead, path_length_time_based, global_plan_lookahead);
+  // C9: was std::clamp(lookahead, v * 5, lookahead) - lo > hi (UB) once v * 5 > lookahead, and
+  // otherwise always `lookahead`, i.e. the speed-based term never had an effect. Same result
+  // without the UB; a speed-based horizon would need its own parameters (owner decision).
+  (void)robot_vel;
+  const double path_length = global_plan_lookahead;
 
   // Single latest-known transform lookup (plan frame -> global frame). The previous
   // stamped-time lookup (plan stamp) blocked up to its timeout whenever the exact stamped

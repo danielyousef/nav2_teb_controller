@@ -182,6 +182,15 @@ target_include_directories(test_penalties PRIVATE ${CMAKE_SOURCE_DIR}/include ${
 ament_target_dependencies(test_penalties rclcpp)
 target_link_libraries(test_penalties ${PROJECT_NAME})
 
+# ── test_phase1_guards ─────────────────────────────────────────────────────────
+ament_add_gtest(test_phase1_guards
+  unit/test_phase1_guards.cpp
+)
+target_include_directories(test_phase1_guards PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/include_shim)
+target_compile_definitions(test_phase1_guards PRIVATE TEB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+ament_target_dependencies(test_phase1_guards rclcpp)
+target_link_libraries(test_phase1_guards ${PROJECT_NAME} teb_controller_parameters)
+
 # ── test_planner_graph_lifecycle ──────────────────────────────────────────────
 ament_add_gtest(test_planner_graph_lifecycle
   unit/planner/test_planner_graph_lifecycle.cpp

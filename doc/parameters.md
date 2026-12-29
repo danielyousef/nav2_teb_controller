@@ -27,7 +27,7 @@ teb_controller:
         min_obstacle_dist: 0.1
       optimizer:
         activate: true
-        algorithm: gauss_newton
+        algorithm: levenberg_marquardt
         divergence_detection_enable: false
         divergence_detection_max_chi_squared: 10.0
         divergence_detection_max_chi_violation_rate: 0.5
@@ -37,8 +37,8 @@ teb_controller:
         fast_mode: true
         fix_goal: true
         free_goal_vel: false
-        no_inner_iterations: 100.0
-        no_outer_iterations: 100.0
+        no_inner_iterations: 8.0
+        no_outer_iterations: 4.0
         optimizer_backend: g2o
         penalty_epsilon: 0.1
         solver: eigen
@@ -56,7 +56,7 @@ teb_controller:
         a_max_y: 0.0
         footprint:
           model: circles
-          points: ''
+          points: '[[0.0, 0.0, 0.3]]'
           use_local_costmap: true
         has_steering: true
         jerk_max_theta: 2.0
@@ -71,7 +71,7 @@ teb_controller:
         v_max_theta: 1.0
         v_max_x: 0.5
         v_max_x_backwards: 0.0
-        v_max_y: 0.5
+        v_max_y: 0.0
         wheelbase: 1.055
       trajectory:
         allow_init_backward: true
@@ -150,7 +150,7 @@ teb_controller:
 | `FollowPath.trajectory.auto_resize` | `bool` | `true` |  | Automatically insert/remove band poses during optimization based on time steps, segment lengths and heading differences. | DiscreteTEBPlanner::optimizeTEB (autoResize). |
 | `FollowPath.trajectory.dt_ref` | `double` | `0.3` |  | Desired time difference [s] between consecutive band poses; used for auto-resizing and for the velocity-command lookahead. | autoResize, getVelocityCommand. |
 | `FollowPath.trajectory.dt_hyst` | `double` | `0.05` |  | Hysteresis [s] around dt_ref to avoid oscillating pose insertions/removals. | autoResize. |
-| `FollowPath.trajectory.min_samples` | `int` | `3` |  | Minimum number of band poses. | autoResize, initFromPath, updateAndPrune. |
+| `FollowPath.trajectory.min_samples` | `int` | `3` | greater than or equal to 3 | Minimum number of band poses (>= 3). | autoResize, initFromPath, updateAndPrune. |
 | `FollowPath.trajectory.max_samples` | `int` | `50` |  | Maximum number of band poses. | autoResize. |
 | `FollowPath.trajectory.min_seg_length` | `double` | `0.1` |  | Minimum segment length [m]; poses are inserted if a segment is longer than max_seg_length (or shorter than min_seg_length with dt > dt_ref). | autoResize. |
 | `FollowPath.trajectory.max_seg_length` | `double` | `0.3` |  | Maximum segment length [m] before poses are inserted. | autoResize. |
@@ -169,12 +169,12 @@ teb_controller:
 |---|---|---|---|---|---|
 | `FollowPath.robot.footprint.use_local_costmap` | `bool` | `true` |  | Use the costmap robot radius for the circular footprint instead of the polygon given in model/points. | TEBController::configure (Footprint). |
 | `FollowPath.robot.footprint.model` | `string` | `"circles"` |  | Footprint model: 'circles' or 'polygon'. | TEBController::configure (Footprint). |
-| `FollowPath.robot.footprint.points` | `string` | `""` |  | Footprint polygon points as 'x1,y1;x2,y2;...' (used when model='polygon'), converted to a circle set via scripts/footprint_polygon_to_circles.py. | TEBController::configure (Footprint). |
+| `FollowPath.robot.footprint.points` | `string` | `"[[0.0, 0.0, 0.3]]"` |  | Footprint geometry. model='circles': '[[x, y, r], ...]' in the base frame (generate a cover with scripts/footprint_polygon_to_circles.py). The default single 0.3 m circle only keeps the schema defaults runnable - replace it with your robot. | TEBController::configure (Footprint). |
 | `FollowPath.robot.robot_model` | `string` | `"diff_drive"` | (read-only)<br>one of the specified values: ['diff_drive', 'ackermann'] | Robot kinematic model: 'diff_drive' or 'ackermann' (car-like/bicycle driving). Selects the kinematics edge and Ackermann-specific edges. | DiscreteTEBPlanner::buildGraph. |
 | `FollowPath.robot.wheelbase` | `double` | `1.055` | parameter must be within bounds [0.1, 10.0] | Wheelbase L [m] for the ackermann (car-like) model: steering-rate/steering-angle edges and the steering-angle saturation. | EdgeSteeringRate*, EdgeStartSteeringAngle, saturateSteeringAngle. |
 | `FollowPath.robot.v_max_x` | `double` | `0.5` | parameter must be within bounds [0.0, 10.0] | Maximum forward linear velocity [m/s]. | EdgeVelocity*/EdgeVelocityHolonomic and saturateVelocity (also speed-limit scaled). |
 | `FollowPath.robot.v_max_x_backwards` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum backward (reverse) linear velocity [m/s]; 0 disables reverse motion. | EdgeVelocity* (forward-drive) and saturateVelocity. |
-| `FollowPath.robot.v_max_y` | `double` | `0.5` | parameter must be within bounds [0.0, 10.0] | Maximum lateral linear velocity [m/s]. Values > 0 switch the planner into holonomic mode (3-DOF velocity/acceleration edges). | buildGraph (holonomic switch), EdgeVelocityHolonomic, EdgeAccelerationHolonomic*, saturateVelocity. |
+| `FollowPath.robot.v_max_y` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum lateral linear velocity [m/s]. Values > 0 switch the planner into holonomic mode (3-DOF velocity/acceleration edges). | buildGraph (holonomic switch), EdgeVelocityHolonomic, EdgeAccelerationHolonomic*, saturateVelocity. |
 | `FollowPath.robot.v_max_theta` | `double` | `1.0` | parameter must be within bounds [0.0, 10.0] | Maximum angular velocity [rad/s]. Must be > 0 for the robot to rotate; 0 pins omega to zero. | EdgeVelocity* and saturateVelocity. |
 | `FollowPath.robot.a_max_x` | `double` | `0.25` | parameter must be within bounds [0.0, 10.0] | Maximum linear acceleration [m/s²]. | EdgeAcceleration{Start,Goal}. |
 | `FollowPath.robot.a_max_y` | `double` | `0.0` | parameter must be within bounds [0.0, 10.0] | Maximum lateral acceleration [m/s²] (holonomic mode only). | EdgeAccelerationHolonomic{Start,Goal}. |
@@ -195,12 +195,12 @@ teb_controller:
 |---|---|---|---|---|---|
 | `FollowPath.optimizer.optimizer_backend` | `string` | `"g2o"` | (read-only)<br>one of the specified values: ['g2o', 'ceres'] | Optimization backend selector. Only 'g2o' is implemented; this parameter is currently NOT read by the code (kept in the schema for compatibility). | none |
 | `FollowPath.optimizer.solver` | `string` | `"eigen"` | (read-only)<br>one of the specified values: ['cholmod', 'eigen', 'csparse', 'dense'] | g2o linear solver backend: cholmod, eigen, csparse or dense. | DiscreteTEBPlanner (SparseOptimizer setup). |
-| `FollowPath.optimizer.algorithm` | `string` | `"gauss_newton"` | (read-only)<br>one of the specified values: ['gauss_newton', 'levenberg_marquardt'] | g2o iteration algorithm: gauss_newton or levenberg_marquardt. | DiscreteTEBPlanner (SparseOptimizer setup). |
+| `FollowPath.optimizer.algorithm` | `string` | `"levenberg_marquardt"` | (read-only)<br>one of the specified values: ['gauss_newton', 'levenberg_marquardt'] | g2o iteration algorithm: levenberg_marquardt (default, damped - robust when the obstacle-phase normal equations are singular) or gauss_newton (undamped; fails the first optimization phase with the schema defaults). | DiscreteTEBPlanner (SparseOptimizer setup). |
 | `FollowPath.optimizer.activate` | `bool` | `true` |  | Enable trajectory optimization at all; if false, optimizeTEB() returns without optimizing the band. | DiscreteTEBPlanner::optimizeTEB. |
 | `FollowPath.optimizer.fast_mode` | `bool` | `true` |  | Require a minimum time difference when inserting poses (autoResize fast mode); avoids inserting too many poses near the start. | autoResize. |
 | `FollowPath.optimizer.exact_arc_length` | `bool` | `true` |  | Use exact arc-length velocities instead of the linearized difference-quotient approximation in the edges that support it. | EdgeSteeringRate*, EdgeKinematicsCarlike, EdgeG3Continuity. |
-| `FollowPath.optimizer.no_inner_iterations` | `int` | `100` | parameter must be within bounds [1, 1000] | Maximum number of inner iterations per optimization call; together with no_outer_iterations split 25/25/50 across the 3 optimization phases (the first two phases get 1/4 each, the remainder goes to the final full phase). | DiscreteTEBPlanner::optimizeTEB. |
-| `FollowPath.optimizer.no_outer_iterations` | `int` | `100` | parameter must be within bounds [1, 1000] | Maximum number of outer iterations per optimization call; together with no_inner_iterations split 25/25/50 across the 3 optimization phases (the first two phases get 1/4 each, the remainder goes to the final full phase). | DiscreteTEBPlanner::optimizeTEB. |
+| `FollowPath.optimizer.no_inner_iterations` | `int` | `8` | parameter must be within bounds [1, 1000] | Maximum number of inner iterations per optimization call; together with no_outer_iterations split 25/25/50 across the 3 optimization phases (the first two phases get 1/4 each, the remainder goes to the final full phase). | DiscreteTEBPlanner::optimizeTEB. |
+| `FollowPath.optimizer.no_outer_iterations` | `int` | `4` | parameter must be within bounds [1, 1000] | Maximum number of outer iterations per optimization call; together with no_inner_iterations split 25/25/50 across the 3 optimization phases (the first two phases get 1/4 each, the remainder goes to the final full phase). | DiscreteTEBPlanner::optimizeTEB. |
 | `FollowPath.optimizer.early_exit_min_delta` | `double` | `0.001` | parameter must be within bounds [0.0, 1.0] | Relative chi² improvement threshold for the per-phase convergence early-exit. A phase stops iterating once the relative improvement between two outer iterations drops below this value (\|chi²_old - chi²_current\| / chi²_old). 0 disables the early-exit (always run the full iteration budget). | DiscreteTEBPlanner::runPhase. |
 | `FollowPath.optimizer.penalty_epsilon` | `double` | `0.1` | parameter must be within bounds [0.0, 1.0] | Buffer [s] before a constraint boundary within which the linear penalty ramps up to the weight. | all penalty-based edges (penalties.h). |
 | `FollowPath.optimizer.fix_goal` | `bool` | `true` |  | Fix the goal pose vertex (position and orientation cannot be optimized). | buildGraph (goal vertex). |
@@ -252,9 +252,9 @@ teb_controller:
 | `FollowPath.obstacles.inflation_dist` | `double` | `1.9` |  | Distance [m] around obstacles within which the obstacle potential applies (inflated area). | EdgeESDFObstacle (inflation term). |
 | `FollowPath.obstacles.min_obstacle_dist` | `double` | `0.1` |  | Desired minimum distance [m] between the robot contour and the obstacles. | EdgeESDFObstacle (distance cost and gradient). |
 | `FollowPath.obstacles.cutoff_dist` | `double` | `1.0` |  | Distance [m] above which the ESDF obstacle gradient is cut off (buffer for the cost function). | EdgeESDFObstacle. |
-| `FollowPath.obstacles.cost_exponent` | `double` | `2.0` |  | Exponent of the obstacle cost function (1/d^cost_exponent). | EdgeESDFObstacle. |
+| `FollowPath.obstacles.cost_exponent` | `double` | `2.0` | greater than 0.0 | Steepness k (> 0) of the exponential obstacle penalty added inside the clearance threshold: expm1(k * (threshold - d)) / k. | EdgeESDFObstacle. |
 | `FollowPath.obstacles.costmap_converter_plugin` | `string` | `""` |  | Plugin name for the costmap→obstacle-polygon conversion (e.g. costmap_converter::CostmapToPolygonsDBSMCCH). | TEBController::initCostmapConverter. |
-| `FollowPath.obstacles.costmap_converter_rate` | `double` | `1.0` |  | Rate [Hz] at which the ESDF is re-computed from the costmap. | TEBController::computeVelocityCommands (ESDF update throttling). |
+| `FollowPath.obstacles.costmap_converter_rate` | `double` | `1.0` | greater than 0.0 | Rate [Hz] at which the ESDF is re-computed from the costmap (> 0). | TEBController::computeVelocityCommands (ESDF update throttling). |
 | `FollowPath.obstacles.costmap_converter_spin_thread` | `bool` | `true` |  | Run the costmap conversion in a separate thread. | TEBController::initCostmapConverter. |
 
 ## `recovery`

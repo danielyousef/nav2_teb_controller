@@ -21,13 +21,19 @@ double estimateDeltaT(const PoseSE2 &start, const PoseSE2 &end, double max_vel_x
     double rot_dist = std::abs(angles::normalize_angle(end.theta() - start.theta()));
     dt = std::max(dt, rot_dist / (1.0 * max_vel_theta));  // 0.5
   }
-  return dt;
+  // C6: coincident poses (duplicate plan points) gave dt = 0 -> velocity edges divide by 0.
+  return std::max(dt, kMinTimeDiff);
 }
 
 bool initFromPath(TimedElasticBand &teb, const nav_msgs::msg::Path &path, double max_vel_x,
                   double max_vel_theta, bool estimate_orient, int min_samples,
                   bool guess_backwards_motion, bool /*fixed_goal*/) {
   if (teb.isInit()) {
+    return false;
+  }
+  // C10: the band needs >= 3 poses; min_samples <= 0 made the fill loop below wrap and run
+  // until memory ran out.
+  if (min_samples < 3 || path.poses.empty()) {
     return false;
   }
 
@@ -69,6 +75,7 @@ bool initFromPath(TimedElasticBand &teb, const nav_msgs::msg::Path &path, double
 void autoResize(TimedElasticBand &teb, double dt_ref, double dt_hysteresis, double min_seg_length,
                 double max_seg_length, double max_angle_diff, int min_samples, int max_samples,
                 bool fast_mode) {
+  min_samples = std::max(min_samples, 3);  // C10: deleting below 3 poses breaks the band indexing
   if (teb.sizeTimeDiffs() != 0 && teb.sizeTimeDiffs() + 1 != teb.sizePoses()) {
     RCLCPP_ERROR(rclcpp::get_logger("optimal_planner"), "TEB Utils: Auto resize not possible.");
     throw std::runtime_error("autoResize: TEB inconsistent — sizePoses != sizeTimeDiffs + 1");

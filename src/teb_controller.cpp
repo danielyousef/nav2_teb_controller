@@ -2,6 +2,7 @@
 
 #include <tf2/time.h>
 
+#include <cmath>
 #include <memory>
 
 #include "nav2_teb_controller/teb_profiler.hpp"
@@ -62,10 +63,11 @@ void TEBController::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &pa
   RCLCPP_INFO(logger_, "%s", footprint_.toString().c_str());
   // ESDF
   const double esdf_hz = params_.FollowPath.obstacles.costmap_converter_rate;
-  esdf_update_period_ = rclcpp::Duration::from_seconds(1.0 / esdf_hz);
+  // C11: 1/0 -> Duration::from_seconds(inf) is UB; <= 0 means "every tick".
+  esdf_update_period_ = rclcpp::Duration::from_seconds(esdf_hz > 0.0 ? 1.0 / esdf_hz : 0.0);
   // Visualization
   const double visu_hz = params_.FollowPath.visualization.publish_rate;
-  visualize_update_period_ = rclcpp::Duration::from_seconds(1.0 / visu_hz);
+  visualize_update_period_ = rclcpp::Duration::from_seconds(visu_hz > 0.0 ? 1.0 / visu_hz : 0.0);
   // Planner
   if (params_.FollowPath.hcp.activate) {
     RCLCPP_ERROR(logger_,
@@ -129,7 +131,6 @@ geometry_msgs::msg::TwistStamped TEBController::computeVelocityCommands(
   geometry_msgs::msg::TwistStamped cmd_vel;
   cmd_vel.header.stamp = clock_->now();
   cmd_vel.header.frame_id = costmap_ros_->getGlobalFrameID();
-  auto goal_pose = global_plan_.poses.back();
   // Report the completed profiling window at the top of the next tick so that every
   // block (including "total") of all 100 ticks has been fully recorded (off-by-one fix:
   // previously the report fired while the current tick's "total" block was still alive).
@@ -257,6 +258,14 @@ geometry_msgs::msg::TwistStamped TEBController::computeVelocityCommands(
       const double dt = (clock_->now() - last_cmd_vel_.header.stamp).nanoseconds() / 1e9;
       cmd_vel.twist = band_controller_->computeCommand(
           teb, pose, velocity, last_ackermann_cmd_.drive.steering_angle, dt);
+      // C6: never publish a non-finite command (NaN comparisons slip through saturateVelocity).
+      const auto &t = cmd_vel.twist;
+      if (!std::isfinite(t.linear.x) || !std::isfinite(t.linear.y) ||
+          !std::isfinite(t.angular.z)) {
+        RCLCPP_ERROR(logger_, "TEBController: non-finite velocity command, sending zero.");
+        cmd_vel.twist = geometry_msgs::msg::Twist{};
+        planner_->clear();
+      }
     }
     last_cmd_vel_ = cmd_vel;
   }

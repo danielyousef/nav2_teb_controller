@@ -15,6 +15,9 @@
 
 namespace nav2_teb_controller {
 
+/// Lower bound for band time intervals [s] (C6): dt = 0 makes the velocity edges divide by zero.
+inline constexpr double kMinTimeDiff = 1e-3;
+
 double estimateDeltaT(const PoseSE2 &start, const PoseSE2 &end, double max_vel_x,
                       double max_vel_theta);
 

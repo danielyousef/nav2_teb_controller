@@ -1,7 +1,9 @@
 #include "nav2_teb_controller/planner/optimal_planner.hpp"
 
 #include <algorithm>
+#include <cmath>
 
+#include "nav2_teb_controller/core/teb_utils.hpp"
 #include "nav2_teb_controller/teb_profiler.hpp"
 
 namespace nav2_teb_controller {
@@ -450,6 +452,24 @@ bool DiscreteTEBPlanner::hasDiverged() {
   const double max_samples = params_.FollowPath.trajectory.max_samples;
   const double v_max = params_.FollowPath.robot.v_max_x;
 
+  // S19 / C6: a non-finite band (NaN/inf from the solver) is always a failure, independent of
+  // divergence_detection_enable - otherwise it reaches the ESDF query (segfault) or the twist.
+  for (std::size_t i = 0; i < teb_.sizePoses(); ++i) {
+    const PoseSE2 &p = teb_.pose(i);
+    if (!std::isfinite(p.x()) || !std::isfinite(p.y()) || !std::isfinite(p.theta())) {
+      RCLCPP_WARN(rclcpp::get_logger("optimal_planner"),
+                  "DiscreteTEBPlanner: non-finite band pose, treating as diverged.");
+      return true;
+    }
+  }
+  for (std::size_t i = 0; i < teb_.sizeTimeDiffs(); ++i) {
+    if (!std::isfinite(teb_.timeDiff(i))) {
+      RCLCPP_WARN(rclcpp::get_logger("optimal_planner"),
+                  "DiscreteTEBPlanner: non-finite band dt, treating as diverged.");
+      return true;
+    }
+  }
+
   if (!enable)
     return false;
   auto stats_vector = optimizer_->batchStatistics();
@@ -461,7 +481,7 @@ bool DiscreteTEBPlanner::hasDiverged() {
     RCLCPP_INFO(rclcpp::get_logger("optimal_planner"), "Last chi2: %.3f", last_iter_stats.chi2);
   }
 
-  if (last_iter_stats.chi2 > max_chi2) {
+  if (!std::isfinite(last_iter_stats.chi2) || last_iter_stats.chi2 > max_chi2) {
     RCLCPP_INFO(rclcpp::get_logger("optimal_planner"),
                 "DiscreteTEBPlanner: Optimizer has diverged, max_chi_2.");
     return true;
@@ -472,7 +492,9 @@ bool DiscreteTEBPlanner::hasDiverged() {
     if (edge->chi2() > 1.0)
       ++violated_edges;
   const double violation_rate =
-      static_cast<double>(violated_edges) / optimizer_->activeEdges().size();
+      optimizer_->activeEdges().empty()
+          ? 0.0
+          : static_cast<double>(violated_edges) / optimizer_->activeEdges().size();
 
   if (violation_rate > max_violation_rate) {
     RCLCPP_INFO(rclcpp::get_logger("optimal_planner"),
@@ -570,7 +592,8 @@ void DiscreteTEBPlanner::writeBackOptimizedValues() {
     teb_.pose(i) = pose_vertices_[i]->pose();
   }
   for (std::size_t i = 0; i < timediff_vertices_.size(); ++i) {
-    teb_.timeDiff(i) = timediff_vertices_[i]->dt();
+    // C6: the dt vertex is unbounded in g2o; keep the band's time intervals positive.
+    teb_.timeDiff(i) = std::max(timediff_vertices_[i]->dt(), kMinTimeDiff);
   }
 }
 
@@ -971,6 +994,8 @@ void DiscreteTEBPlanner::addEdgesESDFObstacles() {
   const double total_arc = teb_.accumulatedDistance();
   double arc = 0.0;
 
+  if (teb_.sizePoses() < 3)
+    return;  // S16: no interior poses (and sizePoses() - 1 would underflow on an empty band)
   for (std::size_t i = 1; i < teb_.sizePoses() - 1; ++i) {
     const Eigen::Vector2d &pos = teb_.pose(i).position();
     arc += (pos - teb_.pose(i - 1).position()).norm();

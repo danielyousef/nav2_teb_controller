@@ -1,5 +1,6 @@
 // src/obstacle_map_2d.cpp
 #include <cassert>
+#include <cmath>
 #include <nav2_costmap_2d/cost_values.hpp>
 #include <nav2_teb_controller/obstacles/esdf.hpp>
 
@@ -25,6 +26,13 @@ void ObstacleMap2D::update(const uint8_t *data, unsigned nx, unsigned ny, double
   assert(nx > 0 && ny > 0);
   assert(res > 0.0);
 
+  // S15: the bilinear query needs >= 2x2 cells (nx_ - 2 underflows otherwise). Leave the map
+  // uninitialized -> queries report "out of bounds".
+  if (data == nullptr || nx < 2 || ny < 2 || !(res > 0.0)) {
+    nx_ = 0;
+    ny_ = 0;
+    return;
+  }
   nx_ = nx;
   ny_ = ny;
   res_ = res;
@@ -129,7 +137,8 @@ void ObstacleMap2D::phase2_rowScan() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 ObstacleMap2D::InterpResult ObstacleMap2D::interpolate(double wx, double wy) const {
-  if (!isInitialized())
+  // S15: a NaN/inf pose must not reach static_cast<int> (UB, out-of-bounds read).
+  if (!isInitialized() || !std::isfinite(wx) || !std::isfinite(wy))
     return {kOutOfBoundsDist, 0.0, 0.0};
 
   // World → fractional grid coordinates (cell centers at integer coords)

@@ -70,7 +70,9 @@ teb_controller:
         type: int
         default_value: 3
         description: >
-          Minimum number of band poses. Consumed by: autoResize, initFromPath, updateAndPrune.
+          Minimum number of band poses (>= 3). Consumed by: autoResize, initFromPath, updateAndPrune.
+        validation:
+          gt_eq<>: [3]
       max_samples:
         type: int
         default_value: 50
@@ -150,10 +152,11 @@ teb_controller:
               Footprint model: 'circles' or 'polygon'. Consumed by: TEBController::configure (Footprint).
           points:
             type: string
-            default_value: ""
+            default_value: "[[0.0, 0.0, 0.3]]"
             description: >
-              Footprint polygon points as 'x1,y1;x2,y2;...' (used when model='polygon'), converted to
-              a circle set via scripts/footprint_polygon_to_circles.py. Consumed by:
+              Footprint geometry. model='circles': '[[x, y, r], ...]' in the base frame (generate a
+              cover with scripts/footprint_polygon_to_circles.py). The default single 0.3 m circle only
+              keeps the schema defaults runnable - replace it with your robot. Consumed by:
               TEBController::configure (Footprint).
 
       robot_model:
@@ -196,7 +199,7 @@ teb_controller:
 
       v_max_y:
         type: double
-        default_value: 0.5
+        default_value: 0.0
         description: >
           Maximum lateral linear velocity [m/s]. Values > 0 switch the planner into holonomic mode
           (3-DOF velocity/acceleration edges). Consumed by: buildGraph (holonomic switch),
@@ -331,10 +334,12 @@ teb_controller:
 
       algorithm:
         type: string
-        default_value: "gauss_newton"
+        default_value: "levenberg_marquardt"
         description: >
-          g2o iteration algorithm: gauss_newton or levenberg_marquardt. Consumed by:
-          DiscreteTEBPlanner (SparseOptimizer setup).
+          g2o iteration algorithm: levenberg_marquardt (default, damped - robust when the
+          obstacle-phase normal equations are singular) or gauss_newton (undamped; fails the first
+          optimization phase with the schema defaults). Consumed by: DiscreteTEBPlanner
+          (SparseOptimizer setup).
         read_only: true
         validation:
           one_of<>: [["gauss_newton", "levenberg_marquardt"]]
@@ -363,7 +368,7 @@ teb_controller:
 
       no_inner_iterations:
         type: int
-        default_value: 100
+        default_value: 8
         description: >
           Maximum number of inner iterations per optimization call; together with no_outer_iterations
           split 25/25/50 across the 3 optimization phases (the first two phases get 1/4 each, the
@@ -373,7 +378,7 @@ teb_controller:
 
       no_outer_iterations:
         type: int
-        default_value: 100
+        default_value: 4
         description: >
           Maximum number of outer iterations per optimization call; together with no_inner_iterations
           split 25/25/50 across the 3 optimization phases (the first two phases get 1/4 each, the
@@ -717,7 +722,10 @@ teb_controller:
         type: double
         default_value: 2.0
         description: >
-          Exponent of the obstacle cost function (1/d^cost_exponent). Consumed by: EdgeESDFObstacle.
+          Steepness k (> 0) of the exponential obstacle penalty added inside the clearance threshold:
+          expm1(k * (threshold - d)) / k. Consumed by: EdgeESDFObstacle.
+        validation:
+          gt<>: [0.0]
 
       costmap_converter_plugin:
         type: string
@@ -730,8 +738,10 @@ teb_controller:
         type: double
         default_value: 1.0
         description: >
-          Rate [Hz] at which the ESDF is re-computed from the costmap. Consumed by:
+          Rate [Hz] at which the ESDF is re-computed from the costmap (> 0). Consumed by:
           TEBController::computeVelocityCommands (ESDF update throttling).
+        validation:
+          gt<>: [0.0]
 
       costmap_converter_spin_thread:
         type: bool
