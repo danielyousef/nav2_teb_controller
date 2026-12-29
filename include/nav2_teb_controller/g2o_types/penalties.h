@@ -1,6 +1,7 @@
 #ifndef PENALTIES_H
 #define PENALTIES_H
 
+#include <algorithm>
 #include <cmath>
 #include <Eigen/Core>
 #include <g2o/stuff/misc.h>
@@ -18,18 +19,18 @@ namespace nav2_teb_controller
  */
 inline double penaltyBoundToInterval(const double& var,const double& a,const double& epsilon)
 {
-  if (var < -a+epsilon)
+  // Effective half-width a - epsilon, clamped at 0: with a < epsilon the
+  // interval would otherwise invert (penalty never 0, jump at var = epsilon).
+  const double bound = std::max(a - epsilon, 0.0);
+  if (var < -bound)
   {
-    return (-var - (a - epsilon));
+    return (-var - bound);
   }
-  if (var <= a-epsilon)
+  if (var <= bound)
   {
     return 0.;
   }
-  else
-  {
-    return (var - (a - epsilon));
-  }
+  return (var - bound);
 }
 
 /**
@@ -43,18 +44,23 @@ inline double penaltyBoundToInterval(const double& var,const double& a,const dou
  */
 inline double penaltyBoundToInterval(const double& var,const double& a, const double& b, const double& epsilon)
 {
-  if (var < a+epsilon)
+  // Shrink [a, b] by epsilon on both sides; if that crosses over (b - a < 2 eps),
+  // collapse to the midpoint so the penalty stays continuous and non-negative.
+  double lo = a + epsilon;
+  double hi = b - epsilon;
+  if (lo > hi)
   {
-    return (-var + (a + epsilon));
+    lo = hi = 0.5 * (a + b);
   }
-  if (var <= b-epsilon)
+  if (var < lo)
+  {
+    return (-var + lo);
+  }
+  if (var <= hi)
   {
     return 0.;
   }
-  else
-  {
-    return (var - (b - epsilon));
-  }
+  return (var - hi);
 }
 
 
@@ -88,18 +94,16 @@ inline double penaltyBoundFromBelow(const double& var, const double& a,const dou
  */
 inline double penaltyBoundToIntervalDerivative(const double& var,const double& a, const double& epsilon)
 {
-  if (var < -a+epsilon)
+  const double bound = std::max(a - epsilon, 0.0);
+  if (var < -bound)
   {
     return -1;
   }
-  if (var <= a-epsilon)
+  if (var <= bound)
   {
     return 0.;
   }
-  else
-  {
-    return 1;		
-  }
+  return 1;
 }
 
 /**
@@ -113,18 +117,21 @@ inline double penaltyBoundToIntervalDerivative(const double& var,const double& a
  */
 inline double penaltyBoundToIntervalDerivative(const double& var,const double& a, const double& b, const double& epsilon)
 {
-  if (var < a+epsilon)
+  double lo = a + epsilon;
+  double hi = b - epsilon;
+  if (lo > hi)
+  {
+    lo = hi = 0.5 * (a + b);
+  }
+  if (var < lo)
   {
     return -1;
   }
-  if (var <= b-epsilon)
+  if (var <= hi)
   {
     return 0.;
   }
-  else
-  {
-    return 1;		
-  }
+  return 1;
 }
 
 

@@ -218,8 +218,8 @@ teb_controller:
 |---|---|---|---|---|---|
 | `FollowPath.weights.weight_adapt_factor` | `double` | `1.0` |  | Factor that ramps up the obstacle weights over the outer iterations (weight multiplier). | DiscreteTEBPlanner::optimizeTEB. |
 | `FollowPath.weights.weight_time_optimal` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the time-optimality objective pushing the sum of time intervals ΣT_i towards 0, i.e. executing the band as fast as possible. | EdgeTimeOptimal. |
-| `FollowPath.weights.weight_shortest_path` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the path-length objective pulling the band towards the shortest connection of the poses. | EdgeShortestPath — and note EdgePathSmoothness is wired with this weight as well (weight_path_smoothness is currently unused). |
-| `FollowPath.weights.weight_path_smoothness` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the path-smoothing edge (EdgePathSmoothness). | none |
+| `FollowPath.weights.weight_shortest_path` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the path-length objective pulling the band towards the shortest connection of the poses. | EdgeShortestPath. |
+| `FollowPath.weights.weight_path_smoothness` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the geometric (time-independent) heading-smoothness objective. | EdgePathSmoothness. |
 | `FollowPath.weights.weight_v_max_x` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the maximum linear velocity constraint (x). | EdgeVelocity/EdgeVelocityHolonomic. |
 | `FollowPath.weights.weight_v_max_y` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the maximum lateral velocity constraint (y, holonomic mode). | EdgeVelocityHolonomic. |
 | `FollowPath.weights.weight_v_max_theta` | `double` | `1.0` | parameter must be within bounds [0.0, 1000.0] | Weight of the maximum angular velocity constraint. | EdgeVelocity*. |

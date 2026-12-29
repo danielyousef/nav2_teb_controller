@@ -3,7 +3,7 @@
 #include <Eigen/Core>
 #include <geometry_msgs/msg/twist.hpp>
 
-#include "nav2_teb_controller/g2o_types/edge_jerk_new.h"
+#include "nav2_teb_controller/g2o_types/edge_jerk.h"
 #include "nav2_teb_controller/g2o_types/vertex_pose.h"
 #include "nav2_teb_controller/g2o_types/vertex_timediff.h"
 #include "nav2_teb_controller/math_utils.hpp"

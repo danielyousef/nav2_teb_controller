@@ -211,7 +211,7 @@ global plan end.
 | Kinodynamics | `EdgeJerk{Start,Goal}` | Start/Goal: 3P+2dt / Mid: 4P+3dt | 2 | `weight_jerk_max_x`, `weight_jerk_max_theta` |
 | Full | `EdgeTimeOptimal` | unary → 1 dt (all segments) | 1 | `weight_time_optimal` |
 | Full | `EdgeShortestPath` | 2 poses (sliding) | 1 | `weight_shortest_path` |
-| Full | `EdgePathSmoothness` | 2 poses (sliding) | 1 | `weight_shortest_path` (trap) (see Gotchas) |
+| Full | `EdgePathSmoothness` | 2 poses (sliding) | 1 | `weight_path_smoothness` |
 
 Edge wiring is performed by the generic factory `addEdgesGeneric<EdgeType, InfoDim>` with a single descriptor:
 
@@ -332,4 +332,3 @@ See the `Status` section in [AGENTS.md](../AGENTS.md); the mapping to code is:
 - `AddEdgesObstacles()` legacy costmap association (unused)
 - ESDF-aware autoResize
 - recovery module params (`recovery.*`)
-- `edge_jerk.h` vs `edge_jerk_new.h` duplicate cleanup

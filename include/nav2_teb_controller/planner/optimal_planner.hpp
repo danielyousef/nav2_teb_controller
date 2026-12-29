@@ -23,7 +23,7 @@
 #include <nav2_teb_controller/g2o_types/edge_path_smoothness.h>
 #include <nav2_teb_controller/g2o_types/edge_shortest_path.h>
 #include <nav2_teb_controller/g2o_types/edge_time_optimal.h>
-// #include <nav2_teb_controller/g2o_types/edge_via_point.h>
+// edge_via_point.h: not compilable, parked in wip/ (see doc/status.md)
 #include <nav2_teb_controller/g2o_types/edge_acceleration.h>
 #include <nav2_teb_controller/g2o_types/edge_acceleration_goal.h>
 #include <nav2_teb_controller/g2o_types/edge_acceleration_holonomic.h>
@@ -34,7 +34,7 @@
 #include <nav2_teb_controller/g2o_types/edge_esdf_obstacle.h>
 #include <nav2_teb_controller/g2o_types/edge_g3_continuity.h>
 #include <nav2_teb_controller/g2o_types/edge_goal_angular_velocity_zero.h>
-#include <nav2_teb_controller/g2o_types/edge_jerk_new.h>
+#include <nav2_teb_controller/g2o_types/edge_jerk.h>
 #include <nav2_teb_controller/g2o_types/edge_kinematic_car_like.h>
 #include <nav2_teb_controller/g2o_types/edge_kinematics_diff.h>
 #include <nav2_teb_controller/g2o_types/edge_snap.h>

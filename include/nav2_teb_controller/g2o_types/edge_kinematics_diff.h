@@ -1,4 +1,4 @@
-#ifndef _EDGE_KINEMATICS_DIFF_H
+#ifndef EDGE_KINEMATICS_DIFF_H
 #define EDGE_KINEMATICS_DIFF_H
 
 #include "nav2_teb_controller/g2o_types/vertex_pose.h"

@@ -6,7 +6,7 @@
 #include <g2o/core/base_multi_edge.h>
 
 // Analytic (closed-form) Jacobians for the TEB edges are the default. Define
-// USE_ANALYTIC_JACOBI=0 (or pass -DTEB_USE_ANALYTIC_JACOBI=OFF to colcon build)
+// USE_ANALYTIC_JACOBI=0 (or pass --cmake-args -DUSE_ANALYTIC_JACOBI=OFF to colcon build)
 // to fall back to g2o's numeric differentiation, which re-evaluates
 // computeError() once per vertex DOF per iteration.
 #ifndef USE_ANALYTIC_JACOBI

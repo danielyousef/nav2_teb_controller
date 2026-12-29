@@ -1,4 +1,4 @@
-#ifndef _EDGE_KINEMATICS_CAR_LIKE_H
+#ifndef EDGE_KINEMATICS_CAR_LIKE_H
 #define EDGE_KINEMATICS_CAR_LIKE_H
 
 #include "nav2_teb_controller/g2o_types/vertex_pose.h"

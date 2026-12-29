@@ -64,7 +64,7 @@ authoritative functional tests.
 │   │   ├── penalties.h                  # Linear penalty functions (soft constraints) + derivatives
 │   │   ├── edge_velocity.h / edge_velocity_holonomic.h
 │   │   ├── edge_acceleration*.h         # 6 files: Start / plain / Goal × (2D, holonomic 3D)
-│   │   ├── edge_jerk.h (stale!) / edge_jerk_new.h   # EdgeJerk, EdgeJerkStart, EdgeJerkGoal
+│   │   ├── edge_jerk.h                  # EdgeJerk, EdgeJerkStart, EdgeJerkGoal
 │   │   ├── edge_snap.h                  # G4: 5 poses + 4 dt
 │   │   ├── edge_kinematics_diff.h / edge_kinematic_car_like.h
 │   │   ├── edge_steering_rate*.h        # 3 files (Start / plain / Goal)
@@ -73,7 +73,6 @@ authoritative functional tests.
 │   │   ├── edge_time_optimal.h, edge_shortest_path.h, edge_path_smoothness.h
 │   │   ├── edge_esdf_obstacle.h         # Active obstacle edge (per-footprint-circle + inflation)
 │   │   ├── edge_costmap_obstacle.h      # Legacy (NOT wired)
-│   │   ├── edge_via_point.h             # NOT wired
 │   │   └── edge_prefer_rotdir.h         # NOT wired
 │   ├── homotopy/                        # Homotopy Class Planning — INTERFACES ONLY, TBD
 │   │   ├── homotopy_class_planner.hpp   # Wrapper (plan() is a stub returning false)
@@ -91,7 +90,7 @@ authoritative functional tests.
 │   ├── homotopy/homotopy_class_planner.cpp  # Stub
 │   ├── homotopy/visibility_graph_search.cpp # Stub
 │   └── obstacles/esdf.cpp               # Meijster EDT algorithm
-├── test/unit/g2o_types/                # 3 gtest files (edge_time_optimal, path_smoothness, shortest_path)
+├── test/unit/g2o_types/                # one gtest per edge (FD Jacobian checks) + test_penalties
 ├── scripts/footprint_polygon_to_circles.py
 ├── scripts/gen_params_docs.py   # generates doc/parameters.md from the schema (make docs)
 ├── launch/nav2_teb_controller_launch.py

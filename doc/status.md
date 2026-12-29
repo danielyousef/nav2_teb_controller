@@ -46,7 +46,7 @@ project-state details live.
   steering-angle rate saturation, computeCurvature
 
 ### Verification
-- 23 gtest suites, one per edge class (numeric-Jacobian checks via `test_jacobian_utils.hpp`)
+- One gtest suite per edge class (numeric-Jacobian checks via `test_jacobian_utils.hpp`) + `test_penalties`
 - `make build` / `make format` / `make lint` / `make test` / `make docs` / `make docs-check`
 - Visualization throttled to ~30 Hz in the control loop (publishers are additionally subscriber-gated)
 - `include_shim/tl_expected/expected.hpp` shadows the deprecated parameter_traits header at build time
@@ -77,7 +77,8 @@ project-state details live.
 - **Homotopy Class Planning (TBD)**: `HomotopyClassPlanner::plan()`, `VisibilityGraphSearch::search()`,
   `VisibilityGraph::build()`, `HSignature::compute()` are stubs. Keep `hcp.activate: false`;
   `configure()` logs an error if enabled. (interfaces in `include/nav2_teb_controller/homotopy/`)
-- **Via points**: `EdgeViaPoints` / `AddEdgesViaPoints` (empty)
+- **Via points**: `AddEdgesViaPoints` (empty); `edge_via_point.h` does not compile (uses the ROS 1
+  `TebConfig`) and is parked in `wip/g2o_types/`, outside the build
 - **Preferred rotation direction**: `AddEdgesPreferRotDir` / `edge_prefer_rotdir.h` (not wired)
 - **Legacy costmap obstacle association**: `AddEdgesObstacles` / `edge_costmap_obstacle.h` (not wired;
   `legacy_obstacle_association` param unused)
@@ -97,8 +98,6 @@ project-state details live.
   removed from the schema — it silently added NO kinematics edge.
 - Holonomic mode is NOT a param: it is inferred from `v_max_y > 0` (schema default `v_max_y: 0.5` → holonomic!
   runtime config sets `0.0`). Holonomic switches velocity/acceleration edges to the 3D variants.
-- `weight_path_smoothness` is declared but `EdgePathSmoothness` is wired with `weight_shortest_path`
-  (both in phase Full) — likely a bug, the smoothness weight param is dead.
 - `EdgeESDFObstacle` skips pose 0 and last pose (`for i in [1, n-2]`); start pose is also overwritten with the
   true robot pose before planning.
 - **Tail exclusion**: obstacle edges are skipped for poses within `s_excl =

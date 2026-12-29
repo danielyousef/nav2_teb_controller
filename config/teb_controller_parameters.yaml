@@ -479,8 +479,7 @@ teb_controller:
         default_value: 1.0
         description: >
           Weight of the path-length objective pulling the band towards the shortest connection of the
-          poses. Consumed by: EdgeShortestPath — and note EdgePathSmoothness is wired with this weight
-          as well (weight_path_smoothness is currently unused).
+          poses. Consumed by: EdgeShortestPath.
         validation:
           bounds<>: [0.0, 1000.0]
 
@@ -488,7 +487,8 @@ teb_controller:
         type: double
         default_value: 1.0
         description: >
-          Weight of the path-smoothing edge (EdgePathSmoothness).
+          Weight of the geometric (time-independent) heading-smoothness objective.
+          Consumed by: EdgePathSmoothness.
         validation:
           bounds<>: [0.0, 1000.0]
 
